@@ -1,0 +1,166 @@
+package engine
+
+import (
+	"cmp"
+	"io"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/lqqyt2423/go-mitmproxy/proxy"
+
+	"github.com/Prateeks16/trafficmcp/internal/store"
+)
+
+// capture is the go-mitmproxy addon that fills the store. go-mitmproxy calls
+// its methods while it handles a request (a "flow"). Each flow ends in exactly
+// one of these ways, and that is where it gets stored:
+//
+//   - Response: the response is complete. The client does not have it yet, so
+//     a client that has its answer will also find the exchange in the store.
+//   - StreamResponseModifier: the body is passed on piece by piece, because it
+//     is large or an event stream. Stored a moment after the last piece.
+//   - RequestError or HTTPConnectError: it failed.
+type capture struct {
+	proxy.BaseAddon // supplies the hooks we do not need
+	store           *store.Store
+
+	// uploads holds the *bodyRecorder of each streamed request body by flow ID,
+	// from the moment it is sent until the flow is stored.
+	uploads sync.Map
+}
+
+// Response runs when a response has been read completely.
+func (c *capture) Response(f *proxy.Flow) {
+	c.add(f, newSession(f))
+}
+
+// RequestError runs when an exchange fails. That can be halfway through the
+// response body, so there may be a status even though it failed.
+func (c *capture) RequestError(f *proxy.Flow, err error) {
+	s := newSession(f)
+	s.Error = err.Error()
+	c.add(f, s)
+}
+
+// HTTPConnectError runs when the server for an HTTPS request cannot be reached.
+// The client has not sent the real request yet, so all we know is the host.
+func (c *capture) HTTPConnectError(f *proxy.Flow, err error) {
+	s := newSession(f)
+	s.URL = f.Request.URL.Host // a CONNECT request names only "host:port"
+	s.Error = err.Error()
+	c.add(f, s)
+}
+
+// StreamRequestModifier lets us read along with a request body.
+func (c *capture) StreamRequestModifier(f *proxy.Flow, body io.Reader) io.Reader {
+	// This runs for every request. A body that is not streamed is already
+	// complete in f.Request.Body, and wrapping it would hide its length.
+	if !f.Stream {
+		return body
+	}
+	upload := &bodyRecorder{source: body}
+	c.uploads.Store(f.Id, upload)
+	return upload
+}
+
+// StreamResponseModifier lets us read along with a response body.
+func (c *capture) StreamResponseModifier(f *proxy.Flow, body io.Reader) io.Reader {
+	if !f.Stream {
+		return body // Response has already stored this flow
+	}
+	download := &bodyRecorder{source: body}
+	go func() {
+		// Wait for the flow, not for the end of the body: if the client
+		// disconnects, nobody reads the body to its end.
+		<-f.Done()
+		s := newSession(f)
+		s.ResponseBody, s.ResponseSize = download.recorded()
+		s.Error = download.failure()
+		c.add(f, s)
+	}()
+	return download
+}
+
+// AccessProxyServer answers requests sent to the proxy as if it were a website.
+func (c *capture) AccessProxyServer(_ *http.Request, w http.ResponseWriter) {
+	http.Error(w, "This is the trafficmcp proxy. Set it as the HTTP proxy of your client.", http.StatusBadRequest)
+}
+
+// add puts the session into the store, with its streamed upload if it had one.
+func (c *capture) add(f *proxy.Flow, s store.Session) {
+	if upload, ok := c.uploads.LoadAndDelete(f.Id); ok {
+		s.RequestBody, s.RequestSize = upload.(*bodyRecorder).recorded()
+	}
+	c.store.Add(s)
+}
+
+// newSession copies what the flow knows so far. The headers are cloned because
+// the proxy still uses them after the session is in the store.
+func newSession(f *proxy.Flow) store.Session {
+	s := store.Session{
+		Start:         f.StartTime,
+		Duration:      time.Since(f.StartTime),
+		Method:        f.Request.Method,
+		URL:           f.Request.URL.String(),
+		Proto:         f.Request.Proto,
+		RequestHeader: f.Request.Header.Clone(),
+		RequestBody:   f.Request.Body,
+		RequestSize:   int64(len(f.Request.Body)),
+		Decrypted:     f.ConnContext.ClientConn.Tls,
+	}
+	if f.Response != nil { // nil if the server never answered
+		s.Status = f.Response.StatusCode
+		s.ResponseHeader = f.Response.Header.Clone()
+		s.ResponseBody = f.Response.Body
+		s.ResponseSize = int64(len(f.Response.Body))
+	}
+	return s
+}
+
+// bodyRecorder passes a body through unchanged and remembers its first
+// maxBuffered bytes and its full size.
+type bodyRecorder struct {
+	source io.Reader
+
+	// The HTTP client may still be sending the request body when the response
+	// is already here, so reading and recording can happen at the same time.
+	mu   sync.Mutex
+	kept []byte
+	size int64
+	err  error // what ended the body: io.EOF if it is complete
+}
+
+func (r *bodyRecorder) Read(p []byte) (int, error) {
+	// Not under the lock, because this can wait a long time for the network.
+	n, err := r.source.Read(p)
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	room := maxBuffered - len(r.kept)
+	r.kept = append(r.kept, p[:min(n, room)]...)
+	r.size += int64(n)
+	r.err = cmp.Or(r.err, err)
+	return n, err
+}
+
+func (r *bodyRecorder) recorded() (kept []byte, size int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// The copy keeps the session unchanged if an upload is still going on.
+	return append([]byte(nil), r.kept...), r.size
+}
+
+// failure says why the body is incomplete, or returns "" if it is complete.
+func (r *bodyRecorder) failure() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch r.err {
+	case io.EOF:
+		return ""
+	case nil:
+		return "client disconnected before the end of the response"
+	default:
+		return r.err.Error()
+	}
+}

@@ -1,0 +1,228 @@
+/* The colours have names that say what they are for. The dark theme only gives
+   them other values. */
+:root {
+  color-scheme: light dark;
+  --row-height: 24px; /* the same as rowHeight in table.js */
+
+  --background: #ffffff;
+  --surface: #f3f5f6;
+  --border: #d5dadd;
+  --text: #1b2125;
+  --dim: #5c676e;
+  --accent: #0b6e72;
+  --selected: #d3eaea;
+  --hover: #eaf0f1;
+
+  --good: #1d7a3c;
+  --redirect: #2b63b8;
+  --client-error: #9a5b00;
+  --server-error: #bb2727;
+  --failed-row: #fdefee;
+
+  --json-key: #7a3e9d;
+  --json-string: #1d7a3c;
+  --json-other: #2b63b8;
+
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #14181a;
+    --surface: #1d2225;
+    --border: #343c41;
+    --text: #dde3e6;
+    --dim: #96a2a9;
+    --accent: #5cc4c5;
+    --selected: #1f4549;
+    --hover: #22292c;
+
+    --good: #6cc98a;
+    --redirect: #86b0f2;
+    --client-error: #e3ab52;
+    --server-error: #f58b85;
+    --failed-row: #33201f;
+
+    --json-key: #cfa0ea;
+    --json-string: #8fd3a3;
+    --json-other: #9dbff5;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; } /* also for elements with another display */
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 13px/1.5 system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+button {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { background: var(--hover); }
+button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
+
+/* Top bar */
+
+.toolbar {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.toolbar h1 { margin: 0; font-size: 14px; }
+.filter { flex: 1; min-width: 0; }
+.filter input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--text);
+  font: 12px var(--mono);
+}
+.filter input[aria-invalid="true"] { border-color: var(--server-error); }
+.filter input::placeholder { color: var(--dim); opacity: 1; }
+.filter p { margin: 4px 0 0; color: var(--server-error); overflow-wrap: anywhere; }
+#count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#connection { min-width: 90px; white-space: nowrap; }
+#connection::before { content: "● "; }
+.live { color: var(--good); }
+.lost { color: var(--server-error); }
+
+/* Table */
+
+main { display: flex; flex: 1; min-height: 0; }
+
+.table {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overflow-anchor: none; /* only table.js decides where to scroll */
+  font: 12px var(--mono);
+}
+.rows { position: relative; min-width: 670px; }
+.row {
+  display: grid;
+  grid-template-columns: 50px 72px 62px minmax(100px, 3fr) minmax(120px, 4fr) 64px 60px 52px;
+  column-gap: 8px;
+  align-items: center;
+  height: var(--row-height);
+  padding: 0 10px;
+}
+.row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .number { text-align: right; }
+.table-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-width: 670px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--dim);
+  font-family: system-ui, sans-serif;
+}
+.rows .row { position: absolute; right: 0; left: 0; cursor: default; }
+.rows .row.failed { background: var(--failed-row); }
+.rows .row:hover { background: var(--hover); }
+.rows .row[aria-selected="true"] { background: var(--selected); }
+.dim { color: var(--dim); }
+.empty { margin: 0; padding: 24px; color: var(--dim); font: 13px system-ui, sans-serif; }
+
+.status-2xx { color: var(--good); }
+.status-3xx { color: var(--redirect); }
+.status-4xx { color: var(--client-error); }
+.status-5xx { color: var(--server-error); }
+.status-failed { color: var(--server-error); font-weight: bold; }
+
+/* Detail pane */
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  width: 45%;
+  border-left: 1px solid var(--border);
+}
+.detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.detail-title {
+  flex: 1;
+  min-width: 0;
+  max-height: 6em; /* some URLs are very long */
+  margin: 0;
+  overflow: auto;
+  font: 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.detail-head .note { flex-basis: 100%; margin: 0; }
+.tabs { display: flex; padding: 0 8px; border-bottom: 1px solid var(--border); }
+.tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--dim);
+}
+.tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+.panel { flex: 1; min-height: 0; padding: 10px 12px; overflow: auto; }
+.panel h2 { margin: 14px 0 4px; font-size: 13px; }
+.panel h2:first-child { margin-top: 0; }
+
+.note { color: var(--dim); }
+.note.warning { color: var(--client-error); }
+
+.pairs {
+  display: grid;
+  grid-template-columns: fit-content(40%) 1fr;
+  gap: 2px 14px;
+  margin: 0;
+  font: 12px/1.5 var(--mono);
+}
+.pairs dt { color: var(--dim); overflow-wrap: anywhere; }
+.pairs dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.body-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 10px; }
+.body-bar span { flex: 1; color: var(--dim); }
+.body-bar a { color: var(--accent); }
+.text { margin: 0; font: 12px/1.5 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.json { font: 12px/1.6 var(--mono); overflow-wrap: anywhere; }
+.json summary { cursor: pointer; }
+.json-children { margin-left: 5px; padding-left: 14px; border-left: 1px solid var(--border); }
+.json-leaf { padding-left: 14px; } /* as wide as the triangle of a summary */
+.json-key { color: var(--json-key); }
+.json-index, .json-preview, .json-null { color: var(--dim); }
+.json-string { color: var(--json-string); white-space: pre-wrap; }
+.json-number, .json-boolean { color: var(--json-other); }
+.json-more { margin: 4px 0 4px 14px; }
+
+/* Narrow windows: the detail pane goes below the table. */
+@media (max-width: 900px) {
+  main { flex-direction: column; }
+  .table { min-height: 0; }
+  .detail { flex: 1.2; width: auto; min-height: 0; border-top: 1px solid var(--border); border-left: 0; }
+}

@@ -1,0 +1,9 @@
+# Build results. The leading slash keeps cmd/trafficmcp/ tracked.
+/trafficmcp
+*.exe
+/dist/
+
+# Test results
+*.test
+*.out
+coverage.*
