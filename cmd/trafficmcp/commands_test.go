@@ -9,7 +9,10 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Prateeks16/trafficmcp/internal/ca"
 	"github.com/Prateeks16/trafficmcp/internal/osint"
@@ -120,6 +123,66 @@ func TestTrustIsRefused(t *testing.T) {
 	if strings.Contains(out.String(), "Done") {
 		t.Error("trust claims to be done")
 	}
+}
+
+type blockingTrust struct {
+	osint.TrustStore
+	started chan struct{}
+	answer  chan error
+}
+
+func (f blockingTrust) Add(*x509.Certificate, string) error {
+	close(f.started)
+	return <-f.answer
+}
+
+type trustOutput struct {
+	mu  sync.Mutex
+	out bytes.Buffer
+}
+
+func (o *trustOutput) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.out.Write(p)
+}
+
+func (o *trustOutput) String() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.out.String()
+}
+
+func TestWindowsTrustReminder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		truster, store, _ := newFakeTruster(t, "windows")
+		out := new(trustOutput)
+		truster.out = out
+		fake := blockingTrust{store, make(chan struct{}), make(chan error)}
+		truster.store = fake
+		done := make(chan error, 1)
+		go func() { done <- truster.add() }()
+		<-fake.started
+		synctest.Wait()
+		if !strings.Contains(out.String(), windowsTrustHint) || strings.Contains(out.String(), windowsTrustReminder) {
+			t.Errorf("before 30 seconds:\n%s", out)
+		}
+		time.Sleep(30*time.Second + time.Nanosecond)
+		synctest.Wait()
+		if strings.Count(out.String(), windowsTrustReminder) != 1 {
+			t.Errorf("after 30 seconds:\n%s", out)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if strings.Count(out.String(), windowsTrustReminder) != 1 || len(done) != 0 {
+			t.Errorf("the command should still be waiting without another reminder:\n%s", out)
+		}
+		want := errors.New("answer from the original dialog")
+		fake.answer <- want
+		if err := <-done; !errors.Is(err, want) {
+			t.Errorf("trust returned %v, want %v", err, want)
+		}
+	})
 }
 
 // fakeProxy is a system with one connection.

@@ -56,11 +56,13 @@ type app struct {
 	ca            *ca.CA
 }
 
-// newApp prepares everything. The caller has already opened the API port, and
-// that is what makes sure that this is the only trafficmcp there: of two that
-// start at the same time, only one gets the port. messages is for the user.
-func newApp(s settings, apiListener net.Listener, messages io.Writer) (*app, error) {
-	restoreLeftover(messages)
+// newApp prepares the proxy and servers. It owns apiListener even if setup fails.
+func newApp(s settings, apiListener net.Listener) (result *app, err error) {
+	defer func() {
+		if err != nil {
+			apiListener.Close()
+		}
+	}()
 	engine.SetVerbose(s.verbose)
 	authority, err := openCA()
 	if err != nil {
@@ -91,6 +93,12 @@ func newApp(s settings, apiListener net.Listener, messages io.Writer) (*app, err
 		mcp:           mcpServer,
 		ca:            authority,
 	}, nil
+}
+
+// closeListeners also works before serve starts, such as when device setup fails.
+func (a *app) closeListeners() {
+	a.proxyListener.Close()
+	a.apiListener.Close()
 }
 
 // printAddresses tells the user where everything is.

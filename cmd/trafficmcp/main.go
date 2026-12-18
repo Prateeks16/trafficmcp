@@ -7,8 +7,8 @@
 //
 // The others help to get traffic into the proxy. "trafficmcp trust" and
 // "untrust" are about the CA certificate, "trafficmcp env" sets up a terminal,
-// and "trafficmcp proxy off" restores the system proxy by hand. There is also
-// "trafficmcp watchdog", which "start -system-proxy" runs for itself.
+// "trafficmcp phone" connects an Android device, and "trafficmcp proxy off"
+// restores the system proxy by hand. There is also an internal watchdog.
 package main
 
 import (
@@ -44,6 +44,8 @@ const usage = `Usage:
   trafficmcp untrust   remove the CA certificate again
   trafficmcp env       print the variables that make a terminal use the proxy
   trafficmcp proxy off restore the system proxy, if trafficmcp could not
+  trafficmcp phone     run the proxy and connect an Android device
+  trafficmcp phone off restore the Android proxy settings
 
 Run "trafficmcp <command> -h" to see the flags of a command.
 `
@@ -73,6 +75,8 @@ func main() {
 		err = env(args)
 	case "proxy":
 		err = proxyCommand(args)
+	case "phone":
+		err = phoneCommand(ctx, args)
 	case "watchdog":
 		err = watchdog(args)
 	case "help", "-h", "-help", "--help":
@@ -125,10 +129,12 @@ func start(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("-api: %w", err)
 	}
-	app, err := newApp(s, apiListener, os.Stdout)
+	restoreLeftover(os.Stdout)
+	app, err := newApp(s, apiListener)
 	if err != nil {
 		return err
 	}
+	defer app.closeListeners()
 	app.printAddresses(os.Stdout)
 	turnOff, err := app.useSystemProxy(s.systemProxy, os.Stdout)
 	if err != nil {
@@ -167,9 +173,16 @@ func hide(flags *flag.FlagSet, name string) {
 // Stdout belongs to the MCP protocol here, so all messages go to stderr.
 func serveMCP(ctx context.Context, args []string) error {
 	var s settings
+	var phone phoneOptions
 	flags := flag.NewFlagSet("mcp", flag.ExitOnError)
 	s.register(flags)
+	usePhone := flags.Bool("phone", false, "connect an Android device until the MCP session ends")
+	phone.register(flags)
+	flags.BoolVar(&phone.keep, "keep", false, "keep the Android proxy and reverse rule when exiting normally")
 	parse(flags, args)
+	if *usePhone {
+		return mcpWithPhone(ctx, s, phone)
+	}
 
 	apiListener, err := loopback.Listen(s.api)
 	if err != nil {
@@ -178,10 +191,12 @@ func serveMCP(ctx context.Context, args []string) error {
 		}
 		return forwardMCP(ctx, s, err)
 	}
-	app, err := newApp(s, apiListener, os.Stderr)
+	restoreLeftover(os.Stderr)
+	app, err := newApp(s, apiListener)
 	if err != nil {
 		return err
 	}
+	defer app.closeListeners()
 	app.printAddresses(os.Stderr)
 	turnOff, err := app.useSystemProxy(s.systemProxy, os.Stderr)
 	if err != nil {
@@ -189,12 +204,23 @@ func serveMCP(ctx context.Context, args []string) error {
 	}
 	defer turnOff()
 
-	// If the proxy fails, end the MCP server as well, and report why. The other
-	// way round needs no code: when the agent closes stdin, the program ends.
+	return app.serveStdio(ctx)
+}
+
+// serveStdio ends both servers if either one fails or the MCP client closes
+// stdin. The caller then restores any proxy settings it changed.
+func (a *app) serveStdio(ctx context.Context) error {
 	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	go func() { cancel(app.serve(ctx)) }()
-	err = mcp.ServeStdio(ctx, app.mcp)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		cancel(a.serve(ctx))
+	}()
+	defer func() {
+		cancel(nil)
+		<-stopped
+	}()
+	err := mcp.ServeStdio(ctx, a.mcp)
 	if cause := context.Cause(ctx); cause != nil {
 		return cause
 	}

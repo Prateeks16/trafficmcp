@@ -1,12 +1,14 @@
 package main
 
 import (
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"runtime"
+	"time"
 
 	"github.com/Prateeks16/trafficmcp/internal/ca"
 	"github.com/Prateeks16/trafficmcp/internal/osint"
@@ -84,13 +86,34 @@ func (t *truster) add() error {
 		return nil
 	}
 	t.announce("trust")
-	if err := t.store.Add(root, t.ca.CertPath()); err != nil {
+	if err := t.install(root); err != nil {
 		return t.explain(err)
 	}
 	fmt.Fprintln(t.out, "Done. Programs that run already may have to be restarted.")
 	fmt.Fprintln(t.out)
 	fmt.Fprint(t.out, trustNotes(t.system, t.ca.CertPath()))
 	return nil
+}
+
+const windowsTrustHint = "Windows will now ask you to confirm installing the certificate. If no dialog appears, look for it in the taskbar."
+const windowsTrustReminder = "Still waiting for the Windows certificate dialog. Look for it in the taskbar."
+
+func (t *truster) install(root *x509.Certificate) error {
+	if t.system != "windows" {
+		return t.store.Add(root, t.ca.CertPath())
+	}
+	fmt.Fprintln(t.out, windowsTrustHint)
+	result := make(chan error, 1)
+	go func() { result <- t.store.Add(root, t.ca.CertPath()) }()
+	timer := time.NewTimer(30 * time.Second)
+	defer timer.Stop()
+	select {
+	case err := <-result:
+		return err
+	case <-timer.C:
+		fmt.Fprintln(t.out, windowsTrustReminder)
+		return <-result // Windows still accepts an answer to the original dialog.
+	}
 }
 
 func (t *truster) remove() error {

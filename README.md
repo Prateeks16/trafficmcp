@@ -88,6 +88,39 @@ Your old settings come back, also when something goes wrong:
 - If both are gone, for example after a power cut, the next `trafficmcp start` restores them. `trafficmcp proxy off` does it without starting anything.
 - If you have chosen another proxy in the meantime, or none, your choice stays.
 
+### Phones (Android)
+
+Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). Enable USB debugging and approve the prompt on the device, or pair and connect using [wireless debugging](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi). Then run:
+
+```sh
+trafficmcp phone
+trafficmcp phone -serial emulator-5554 -listen 127.0.0.1:8888
+```
+
+Run `adb devices -l` to find the serial when more than one device is ready. Use `-adb` to give the path to `adb` if it is outside your SDK and `PATH`.
+
+The command saves the device's global proxy settings, adds an `adb reverse` rule, and points the device at `127.0.0.1` on the chosen port. The proxy, UI, API and MCP server still listen on your computer's loopback addresses. Chrome and WebView on an emulator use its global proxy. To have a stdio MCP client start and stop the Android session itself, set its command to `trafficmcp mcp -phone` with the desired device flags.
+
+For HTTPS, the command copies `trafficmcp-ca.crt` to Downloads on the device. On Android 11 and later, go to **Settings > Security > Encryption & credentials > Install a certificate > CA certificate**, then select the file. The Settings labels can vary by device.
+
+In your app's `res/xml/network_security_config.xml`, add the debug trust override. Merge it into your existing configuration if you already have one.
+
+```xml
+<network-security-config>
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>
+```
+
+Set `android:networkSecurityConfig="@xml/network_security_config"` on `<application>` in `AndroidManifest.xml`. The override applies to debuggable builds. Most store apps ignore user-installed CAs, and pinning enforced by the app or its HTTP library can still prevent capture. iOS is outside the scope of this command.
+
+On exit, trafficmcp restores the saved proxy settings, removes its reverse rule and deletes the certificate from Downloads. A separate watchdog tries the same cleanup if trafficmcp is killed. If the device has disconnected, reconnect it under the same `adb` serial and run `trafficmcp phone off -serial SERIAL`, or start another `phone` session for that device. A proxy setting you changed during the session is preserved. Android versions can differ in when they apply restored proxy scripts or exclusion lists.
+
+With `-keep`, a normal exit leaves the proxy setting and reverse rule on the device even though the local proxy has stopped. Run `trafficmcp phone off -serial SERIAL` to restore the saved settings. Remove the installed CA manually when finished, under **Settings > Security > Encryption & credentials > Trusted credentials > User**.
+
 ## Web UI
 
 `trafficmcp start` serves a page at `http://127.0.0.1:8889/`. It shows every request in a table, and new ones as they happen. Select a row to see its headers, both bodies (JSON as a tree) and its timing. **Copy as curl** copies a command for a POSIX shell, such as bash or Git Bash, that repeats the request. For a binary, compressed or very large body, that command gets the body from trafficmcp, which has to be running then.

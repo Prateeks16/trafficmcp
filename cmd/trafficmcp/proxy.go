@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Prateeks16/trafficmcp/internal/android"
 	"github.com/Prateeks16/trafficmcp/internal/ca"
 	"github.com/Prateeks16/trafficmcp/internal/osint"
 )
@@ -116,15 +118,29 @@ func watchdog(args []string) error {
 	flags := flag.NewFlagSet("watchdog", flag.ExitOnError)
 	parent := flags.Int("pid", 0, "process `ID` of the trafficmcp to watch, which holds the other end of our input")
 	stateFile := flags.String("state", "", "`path` of the state file")
+	adb := flags.String("adb", "", "adb executable for an Android session")
+	serial := flags.String("serial", "", "device serial for an Android session")
 	parse(flags, args)
 	if *parent == 0 || *stateFile == "" {
-		return errors.New("the watchdog is started by \"trafficmcp start -system-proxy\", and not by hand")
+		return errors.New("the watchdog is started by trafficmcp when it changes proxy settings")
 	}
-	system, err := osint.SystemProxy()
-	if err != nil {
-		return err
+	restore := func() (string, error) {
+		system, err := osint.SystemProxy()
+		if err != nil {
+			return "", err
+		}
+		return (&osint.Switch{System: system, File: *stateFile}).Restore(*parent)
 	}
-	message, err := osint.Watch(os.Stdin, &osint.Switch{System: system, File: *stateFile}, *parent)
+	if *serial != "" || *adb != "" {
+		dir := filepath.Dir(*stateFile)
+		if *serial == "" || !filepath.IsAbs(*adb) || android.StateFile(dir, *serial) != *stateFile {
+			return errors.New("invalid Android watchdog arguments")
+		}
+		restore = func() (string, error) {
+			return restorePhoneAfterExit(android.Executable(*adb), dir, *serial, *parent)
+		}
+	}
+	message, err := osint.WatchRestore(os.Stdin, restore)
 	if err != nil {
 		message = fmt.Sprintf("Error: %v", err)
 	}
@@ -132,5 +148,19 @@ func watchdog(args []string) error {
 		return nil // the parent has ended normally
 	}
 	log := filepath.Join(filepath.Dir(*stateFile), "watchdog.log")
-	return errors.Join(err, os.WriteFile(log, []byte("trafficmcp was killed. "+message+"\n"), 0o600))
+	file, logErr := os.OpenFile(log, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if logErr != nil {
+		return errors.Join(err, logErr)
+	}
+	_, logErr = fmt.Fprintln(file, "Watchdog:", message)
+	return errors.Join(err, logErr, file.Close())
+}
+
+func restorePhoneAfterExit(adb android.ADB, dir, serial string, parent int) (string, error) {
+	device, err := android.Open(adb, dir, serial)
+	if err != nil {
+		return "", err
+	}
+	defer device.Close()
+	return device.Restore(context.Background(), parent)
 }
