@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -16,21 +17,25 @@ import (
 	"github.com/Prateeks16/trafficmcp/internal/engine"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
 	"github.com/Prateeks16/trafficmcp/internal/mcp"
+	"github.com/Prateeks16/trafficmcp/internal/osint"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/shell"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
 // settings are the flags that "start" and "mcp" have in common.
 type settings struct {
-	listen  string
-	api     string
-	unmask  []string
-	verbose bool
+	listen      string
+	api         string
+	unmask      []string
+	systemProxy bool
+	verbose     bool
 }
 
 func (s *settings) register(flags *flag.FlagSet) {
-	flags.StringVar(&s.listen, "listen", "127.0.0.1:8888", "`address` of the proxy, on this machine only")
+	flags.StringVar(&s.listen, "listen", defaultListen, "`address` of the proxy, on this machine only")
 	flags.StringVar(&s.api, "api", defaultAPI, "`address` of the web UI, the API and the MCP server, on this machine only")
+	flags.BoolVar(&s.systemProxy, "system-proxy", false, "make browsers and other programs of this user use the proxy, until trafficmcp ends")
 	flags.BoolVar(&s.verbose, "v", false, "log everything the proxy engine does")
 	flags.Func("unmask", "show agents the value of the header or field with this `name`, such as X-Api-Key; can be repeated",
 		func(name string) error {
@@ -48,19 +53,16 @@ type app struct {
 	api           *http.Server
 	apiListener   net.Listener
 	mcp           *sdk.Server
-	certPath      string
+	ca            *ca.CA
 }
 
 // newApp prepares everything. The caller has already opened the API port, and
 // that is what makes sure that this is the only trafficmcp there: of two that
-// start at the same time, only one gets the port.
-func newApp(s settings, apiListener net.Listener) (*app, error) {
+// start at the same time, only one gets the port. messages is for the user.
+func newApp(s settings, apiListener net.Listener, messages io.Writer) (*app, error) {
+	restoreLeftover(messages)
 	engine.SetVerbose(s.verbose)
-	dir, err := ca.DefaultDir()
-	if err != nil {
-		return nil, err
-	}
-	authority, err := ca.Open(dir)
+	authority, err := openCA()
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +89,7 @@ func newApp(s settings, apiListener net.Listener) (*app, error) {
 		api:           api.NewServer(sessions, mcp.NewHTTPHandler(mcpServer)),
 		apiListener:   apiListener,
 		mcp:           mcpServer,
-		certPath:      authority.CertPath(),
+		ca:            authority,
 	}, nil
 }
 
@@ -97,7 +99,36 @@ func (a *app) printAddresses(out io.Writer) {
 	fmt.Fprintf(out, "Proxy:          http://%s\n", a.proxyListener.Addr())
 	fmt.Fprintf(out, "API:            http://%s/api/changes\n", a.apiListener.Addr())
 	fmt.Fprintf(out, "MCP server:     http://%s/mcp\n", a.apiListener.Addr())
-	fmt.Fprintf(out, "CA certificate: %s\n", a.certPath)
+	fmt.Fprintf(out, "CA certificate: %s\n", a.ca.CertPath())
+}
+
+// trusted reports whether the system trusts our CA. If it cannot tell, the
+// answer is no, and the user gets to see how to change that.
+func (a *app) trusted() bool {
+	trusted, err := osint.SystemTrust().Contains(a.ca.GetRootCA())
+	return err == nil && trusted
+}
+
+// nextSteps tells the user how to get traffic into the proxy.
+func nextSteps(trusted bool, s settings, shellName string) string {
+	var out strings.Builder
+	step := func(purpose, action string) { fmt.Fprintf(&out, "  %-14s %s\n", purpose+":", action) }
+
+	out.WriteString("\nNext steps:\n")
+	if !trusted {
+		step("HTTPS", "trafficmcp trust")
+	}
+	command := "trafficmcp env"
+	if s.listen != defaultListen {
+		command += " -listen " + s.listen
+	}
+	step("Terminal", shell.Usage(shellName, command))
+	if !s.systemProxy {
+		step("Browsers", "trafficmcp start -system-proxy")
+	}
+	step("MCP client", "let it run \"trafficmcp mcp\", or connect it to http://"+s.api+"/mcp")
+	out.WriteString("\n")
+	return out.String()
 }
 
 // serve runs the proxy and the API until ctx ends, or until one of them fails.

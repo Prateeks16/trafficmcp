@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Prateeks16/trafficmcp/internal/curl"
+	"github.com/Prateeks16/trafficmcp/internal/shell"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 )
@@ -99,15 +100,15 @@ func curlCommand(s store.Session, apiURL string) (string, error) {
 	if len(encodings) == 0 && fitsInCommand(s.RequestBody) {
 		// Not --data-binary here: with that, a body that starts with "@" would
 		// make curl send a file of the user instead.
-		words = append(words, "--data-raw "+curl.Quote(string(s.RequestBody)))
+		words = append(words, "--data-raw "+shell.Quote(string(s.RequestBody)))
 		return curl.Join(words), nil
 	}
 	for _, encoding := range encodings {
-		words = append(words, "-H "+curl.Quote("Content-Encoding: "+encoding))
+		words = append(words, "-H "+shell.Quote("Content-Encoding: "+encoding))
 	}
 	words = append(words, "--data-binary @-")
 	source := fmt.Sprintf("%s/api/sessions/%d/body/request?raw=1", apiURL, s.ID)
-	return "curl -sS " + curl.Quote(source) + " |\n" + curl.Join(words), nil
+	return "curl -sS " + shell.Quote(source) + " |\n" + curl.Join(words), nil
 }
 
 // fitsInCommand reports whether a body can be pasted into a terminal. Control

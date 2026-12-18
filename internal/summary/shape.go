@@ -9,8 +9,12 @@ import (
 // maxShape is the longest outline that Shape returns, in characters.
 const maxShape = 1500
 
-// maxKeys is how many keys of an object are always shown one by one.
-const maxKeys = 8
+// fewKeys is how many keys of an object are always shown one by one. An object
+// with more than manyKeys keys is never a record, whatever the keys look like.
+const (
+	fewKeys  = 8
+	manyKeys = 30
+)
 
 // Shape describes what a JSON text looks like, without its values:
 //
@@ -20,8 +24,8 @@ const maxKeys = 8
 // element, nothing is counted, as it would be true for the first one only.
 //
 // Some objects are really lists, with a version or an ID as the key of each
-// item. If an object has more than maxKeys keys, and all values look like the
-// first one (see isList), only that one is shown:
+// item. If the keys and values look like that (see isList), only the first one is
+// shown:
 //
 //	{"versions": {<24 keys like "0.1.0">: {"name": string}}}
 //
@@ -160,9 +164,10 @@ func (s *shape) writeArray(out *strings.Builder, counts bool) {
 }
 
 // isList reports whether the keys of an object stand for items of the same
-// kind, so that showing one of them is enough.
+// kind, so that showing one of them is enough. A record with many fields is not
+// a list: its keys are the names of the fields, and an agent needs those.
 func (s *shape) isList() bool {
-	if len(s.keys) <= maxKeys {
+	if len(s.keys) <= fewKeys || (len(s.keys) <= manyKeys && !allData(s.keys)) {
 		return false
 	}
 	first := s.values[0]

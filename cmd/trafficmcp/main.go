@@ -4,6 +4,11 @@
 // until Ctrl-C.
 // "trafficmcp mcp" is what an agent starts: an MCP server on stdin and stdout.
 // "trafficmcp changes" asks a running proxy what it has captured.
+//
+// The others help to get traffic into the proxy. "trafficmcp trust" and
+// "untrust" are about the CA certificate, "trafficmcp env" sets up a terminal,
+// and "trafficmcp proxy off" restores the system proxy by hand. There is also
+// "trafficmcp watchdog", which "start -system-proxy" runs for itself.
 package main
 
 import (
@@ -17,6 +22,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Prateeks16/trafficmcp/internal/demo"
@@ -24,12 +30,20 @@ import (
 	"github.com/Prateeks16/trafficmcp/internal/mcp"
 )
 
-const defaultAPI = "127.0.0.1:8889"
+const (
+	defaultListen = "127.0.0.1:8888"
+	defaultAPI    = "127.0.0.1:8889"
+)
 
 const usage = `Usage:
-  trafficmcp start   [-listen address] [-api address] [-unmask name]... [-v]
-  trafficmcp mcp     [-listen address] [-api address] [-unmask name]... [-v]
-  trafficmcp changes [-since id] [-api address]
+  trafficmcp start     run the proxy and the web UI
+  trafficmcp mcp       run the MCP server for an agent, and the proxy if needed
+  trafficmcp changes   list what a running proxy has captured
+
+  trafficmcp trust     make this system trust the CA certificate (-status: ask)
+  trafficmcp untrust   remove the CA certificate again
+  trafficmcp env       print the variables that make a terminal use the proxy
+  trafficmcp proxy off restore the system proxy, if trafficmcp could not
 
 Run "trafficmcp <command> -h" to see the flags of a command.
 `
@@ -40,7 +54,7 @@ func main() {
 		os.Exit(2)
 	}
 	// Ctrl-C ends this context, and with it whatever the command is doing.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), endSignals()...)
 	defer stop()
 
 	var err error
@@ -51,6 +65,16 @@ func main() {
 		err = serveMCP(ctx, args)
 	case "changes":
 		err = changes(args)
+	case "trust":
+		err = trust(args)
+	case "untrust":
+		err = untrust(args)
+	case "env":
+		err = env(args)
+	case "proxy":
+		err = proxyCommand(args)
+	case "watchdog":
+		err = watchdog(args)
 	case "help", "-h", "-help", "--help":
 		fmt.Print(usage)
 	default:
@@ -63,6 +87,19 @@ func main() {
 		fmt.Fprintln(os.Stderr, "trafficmcp:", err)
 		os.Exit(1)
 	}
+}
+
+// endSignals are all polite ways to end a program, so that it can still restore
+// the system proxy. On Windows, SIGTERM stands for closing the window, logging
+// off and shutting down.
+func endSignals() []os.Signal {
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	// SIGHUP comes when the terminal closes. Who starts us with nohup wants us
+	// to go on then.
+	if !signal.Ignored(syscall.SIGHUP) {
+		signals = append(signals, syscall.SIGHUP)
+	}
+	return signals
 }
 
 // parse reads the flags of a subcommand, and exits if they are wrong.
@@ -88,11 +125,19 @@ func start(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("-api: %w", err)
 	}
-	app, err := newApp(s, apiListener)
+	app, err := newApp(s, apiListener, os.Stdout)
 	if err != nil {
 		return err
 	}
 	app.printAddresses(os.Stdout)
+	turnOff, err := app.useSystemProxy(s.systemProxy, os.Stdout)
+	if err != nil {
+		return fmt.Errorf("-system-proxy: %w", err)
+	}
+	defer turnOff()
+	// The real addresses, because the flags can ask for any free port.
+	s.listen, s.api = app.proxyListener.Addr().String(), app.apiListener.Addr().String()
+	fmt.Print(nextSteps(app.trusted(), s, detectShell()))
 	if *demoCount >= 0 {
 		go demo.Run(ctx, app.sessions, *demoCount)
 	}
@@ -133,11 +178,16 @@ func serveMCP(ctx context.Context, args []string) error {
 		}
 		return forwardMCP(ctx, s, err)
 	}
-	app, err := newApp(s, apiListener)
+	app, err := newApp(s, apiListener, os.Stderr)
 	if err != nil {
 		return err
 	}
 	app.printAddresses(os.Stderr)
+	turnOff, err := app.useSystemProxy(s.systemProxy, os.Stderr)
+	if err != nil {
+		return fmt.Errorf("-system-proxy: %w", err)
+	}
+	defer turnOff()
 
 	// If the proxy fails, end the MCP server as well, and report why. The other
 	// way round needs no code: when the agent closes stdin, the program ends.
@@ -165,6 +215,9 @@ func forwardMCP(ctx context.Context, s settings, portErr error) error {
 	fmt.Fprintf(os.Stderr, "Using the trafficmcp that already runs at %s.\n", endpoint)
 	if len(s.unmask) > 0 {
 		fmt.Fprintln(os.Stderr, "Its own flags decide what is masked, so -unmask has no effect here.")
+	}
+	if s.systemProxy {
+		fmt.Fprintln(os.Stderr, "-system-proxy has no effect here either. Stop that trafficmcp, and start it with this flag.")
 	}
 	return mcp.ServeStdio(ctx, server)
 }

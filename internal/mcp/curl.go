@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Prateeks16/trafficmcp/internal/curl"
+	"github.com/Prateeks16/trafficmcp/internal/shell"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -35,7 +36,7 @@ func (t *tools) exportCurl(_ context.Context, args idArgs) (string, error) {
 	case len(body.Text) <= maxInlineBody:
 		// Not --data-binary here: with that, a body that starts with "@" would
 		// make curl send a file of the user instead.
-		words = append(words, "--data-raw "+curl.Quote(body.Text))
+		words = append(words, "--data-raw "+shell.Quote(body.Text))
 	default:
 		notes = append(notes, fmt.Sprintf("curl reads the body (%s) from its input. Get it with get_body(id=%d, part=\"request\"), then add a heredoc: put <<'BODY' after @-, the body on the next lines, and BODY on a line of its own. That adds one line break at the end of the body.", body.describe(), s.ID))
 		words = append(words, "--data-binary @-")

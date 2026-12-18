@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+
+	"github.com/Prateeks16/trafficmcp/internal/shell"
 )
 
 // Request is a request without its body. The caller adds the body, because
@@ -31,7 +33,7 @@ var compression = regexp.MustCompile(`(?i)\b(gzip|deflate|br|zstd)\b`)
 
 // Words returns the command in pieces: "curl <URL>", and then one option each.
 func Words(r Request) []string {
-	words := []string{"curl " + Quote(r.URL)}
+	words := []string{"curl " + shell.Quote(r.URL)}
 	if strings.ContainsAny(r.URL, "[]{}") {
 		words = append(words, "--globoff") // curl gives these characters a meaning
 	}
@@ -39,7 +41,7 @@ func Words(r Request) []string {
 	case r.Method == http.MethodHead:
 		words = append(words, "--head") // "-X HEAD" would wait for a body
 	case r.Method != http.MethodGet || r.HasBody:
-		words = append(words, "-X "+Quote(r.Method))
+		words = append(words, "-X "+shell.Quote(r.Method))
 	}
 
 	hasType := false
@@ -55,7 +57,7 @@ func Words(r Request) []string {
 		if value == "" {
 			line = name + ";" // how curl wants an empty header
 		}
-		words = append(words, "-H "+Quote(line))
+		words = append(words, "-H "+shell.Quote(line))
 		hasType = hasType || name == "Content-Type"
 	}
 	if r.HasBody && !hasType {
@@ -68,15 +70,4 @@ func Words(r Request) []string {
 // Join makes one command out of the pieces, with each on a line of its own.
 func Join(words []string) string {
 	return strings.Join(words, " \\\n  ")
-}
-
-var harmlessWord = regexp.MustCompile(`^[A-Za-z0-9_./:@%+=,-]+$`)
-
-// Quote makes text one word for a POSIX shell. Nothing has a meaning inside
-// single quotes, except for the quote that ends them.
-func Quote(text string) string {
-	if harmlessWord.MatchString(text) {
-		return text
-	}
-	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }
