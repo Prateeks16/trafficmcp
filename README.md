@@ -21,7 +21,7 @@ go install ./cmd/trafficmcp
 trafficmcp version
 ```
 
-Once the first public release is available, use `go install github.com/Prateeks16/trafficmcp/cmd/trafficmcp@latest` or download an archive from GitHub Releases. The planned package manager commands are `winget install Prateeks16.trafficmcp`, `scoop bucket add prateeks16 https://github.com/Prateeks16/scoop-bucket` followed by `scoop install prateeks16/trafficmcp`, and `brew install Prateeks16/tap/trafficmcp`.
+Once the first public release is available, use `go install github.com/Prateeks16/trafficmcp/cmd/trafficmcp@latest` or download an archive from GitHub Releases. The planned package manager commands are `winget install Prateeks16.trafficmcp`, `scoop bucket add prateeks16 https://github.com/Prateeks16/scoop-bucket` followed by `scoop install prateeks16/trafficmcp`, and `brew install --cask Prateeks16/tap/trafficmcp`.
 
 ## Run
 
@@ -284,6 +284,14 @@ Masking goes by names and known patterns, so it cannot find every secret. One th
 ```sh
 go test ./...
 ```
+
+CI checks formatting, vet, tests and the race detector on Linux. Windows
+runs the tests and exercises system proxy restoration on the runner. To run
+the macOS tests, including proxy restoration, open **Actions → CI → Run
+workflow**. macOS also runs on pushes and pull requests once the repository
+is public. **Packaging → Run workflow** builds and checks snapshot packages
+without publishing a release. It also runs on changes to the packaging
+workflow, `.goreleaser.yaml` or `go.mod`.
 
 The web UI is plain HTML, CSS and JavaScript in `web/ui`, with no build step. The files become part of the program, so restart it after a change. To try the UI with a lot of traffic, let trafficmcp make some up:
 

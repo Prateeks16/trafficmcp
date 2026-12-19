@@ -1,0 +1,102 @@
+name: Packaging
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .goreleaser.yaml
+      - go.mod
+      - .github/workflows/packaging.yml
+  pull_request:
+    paths:
+      - .goreleaser.yaml
+      - go.mod
+      - .github/workflows/packaging.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
+        with:
+          version: v2.20.3
+          install-only: true
+      - run: goreleaser check
+      - run: goreleaser release --snapshot --clean
+      - name: Check archives and packages
+        shell: bash
+        run: |
+          shopt -s failglob
+          check_notices() {
+            local files=$1 prefix=$2
+            grep -Fx "${prefix}LICENSE" <<< "$files"
+            grep -Fx "${prefix}THIRD_PARTY_NOTICES.txt" <<< "$files"
+          }
+
+          for arch in amd64 arm64; do
+            for os in linux darwin; do
+              archive=(dist/trafficmcp_*_"${os}_${arch}".tar.gz)
+              test "${#archive[@]}" -eq 1
+              files=$(tar -tzf "${archive[0]}")
+              check_notices "$files" ''
+            done
+            archive=(dist/trafficmcp_*_windows_"$arch".zip)
+            test "${#archive[@]}" -eq 1
+            files=$(unzip -Z1 "${archive[0]}")
+            check_notices "$files" ''
+          done
+
+          for arch in amd64 arm64; do
+            deb=(dist/trafficmcp_*_"$arch".deb)
+            test "${#deb[@]}" -eq 1
+            test "$(dpkg-deb -f "${deb[0]}" Architecture)" = "$arch"
+            files=$(dpkg-deb --fsys-tarfile "${deb[0]}" | tar -tf -)
+            check_notices "$files" './usr/share/doc/trafficmcp/'
+          done
+          for arch in x86_64 aarch64; do
+            rpm=(dist/trafficmcp-*.$arch.rpm)
+            test "${#rpm[@]}" -eq 1
+            test "$(rpm -qp --qf '%{ARCH}' "${rpm[0]}")" = "$arch"
+            files=$(rpm -qpl "${rpm[0]}")
+            check_notices "$files" '/usr/share/doc/trafficmcp/'
+          done
+      - name: Run the Linux binary and install the Debian package
+        shell: bash
+        run: |
+          archive=(dist/trafficmcp_*_linux_amd64.tar.gz)
+          deb=(dist/trafficmcp_*_amd64.deb)
+          tar -xzf "${archive[0]}" -C "$RUNNER_TEMP" trafficmcp
+          archive_version=$("$RUNNER_TEMP/trafficmcp" version)
+          printf '%s\n' "$archive_version"
+          grep -E '^go.* linux/amd64$' <<< "$archive_version"
+          sudo dpkg -i "${deb[0]}"
+          test "$(trafficmcp version)" = "$archive_version"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot-packages
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

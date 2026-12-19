@@ -77,16 +77,17 @@ func TestRealShells(t *testing.T) {
 	const value = "C:\\a b\\O'Neil\\$HOME `id` \"x\" %PATH% ;&|\\é"
 	tests := []struct {
 		shell   string
-		program []string // gets the script as its last argument
+		program []string
 		print   string
 	}{
-		{"bash", []string{"bash", "-c"}, `printf %s "$TEST_VALUE"`},
-		{"zsh", []string{"zsh", "-c"}, `printf %s "$TEST_VALUE"`},
-		{"fish", []string{"fish", "-c"}, `printf %s "$TEST_VALUE"`},
+		{"bash", []string{"bash"}, `printf %s "$TEST_VALUE"`},
+		{"zsh", []string{"zsh"}, `printf %s "$TEST_VALUE"`},
+		{"fish", []string{"fish"}, `printf %s "$TEST_VALUE"`},
 		{"powershell", []string{"powershell", "-NoProfile", "-Command"}, `[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Write($env:TEST_VALUE)`},
+		{"powershell", []string{"pwsh", "-NoProfile", "-Command"}, `[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Write($env:TEST_VALUE)`},
 	}
 	for _, tt := range tests {
-		t.Run(tt.shell, func(t *testing.T) {
+		t.Run(tt.program[0], func(t *testing.T) {
 			if _, err := exec.LookPath(tt.program[0]); err != nil {
 				t.Skip("not installed")
 			}
@@ -94,8 +95,14 @@ func TestRealShells(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			arguments := append(tt.program[1:], script+tt.print)
-			out, err := exec.Command(tt.program[0], arguments...).CombinedOutput()
+			command := exec.Command(tt.program[0], tt.program[1:]...)
+			if tt.shell == "powershell" {
+				command.Args = append(command.Args, script+tt.print)
+			} else {
+				// The Windows bash launcher can reparse command-line quotes.
+				command.Stdin = strings.NewReader(script + tt.print + "\n")
+			}
+			out, err := command.CombinedOutput()
 			if got := strings.TrimPrefix(string(out), "\uFEFF"); got != value || err != nil {
 				t.Errorf("got %q, %v\nwant %q", got, err, value)
 			}

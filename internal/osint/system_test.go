@@ -3,6 +3,7 @@ package osint
 import (
 	"crypto/x509"
 	"errors"
+	"net"
 	"os"
 	"reflect"
 	"testing"
@@ -51,8 +52,8 @@ func testCA(t *testing.T) (*x509.Certificate, string) {
 //
 //	TRAFFICMCP_SYSTEM_TESTS=1 go test -v -run System ./internal/osint
 //
-// Each test puts everything back. The system shows its dialogs meanwhile, and
-// somebody has to answer them.
+// Each test restores the settings it changed. The trust test can show a
+// dialog that somebody has to answer.
 func changesSystem(t *testing.T) {
 	t.Helper()
 	if os.Getenv("TRAFFICMCP_SYSTEM_TESTS") != "1" {
@@ -106,8 +107,26 @@ func realSwitch(t *testing.T) (*Switch, map[string]Settings) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(saved) == 0 {
+		t.Fatal("no enabled network service to test")
+	}
 	t.Cleanup(func() {
 		now, err := system.Read()
+		if _, mac := system.(macProxy); mac {
+			// networksetup can disable a proxy but cannot clear its server.
+			// Allow only our address to remain on a previously empty,
+			// disabled proxy. Compare every other field as before.
+			for name, settings := range saved {
+				for _, kind := range macKinds {
+					server, port, enabled := kind+" Server", kind+" Port", kind+" Enabled"
+					current := now[name]
+					if settings[server] == "" && settings[enabled] == "No" &&
+						current[enabled] == "No" && net.JoinHostPort(current[server], current[port]) == address {
+						current[server], current[port] = settings[server], settings[port]
+					}
+				}
+			}
+		}
 		if err == nil && reflect.DeepEqual(now, saved) {
 			return
 		}

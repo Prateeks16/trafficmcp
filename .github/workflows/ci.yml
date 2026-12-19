@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  pull_request:
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            printf 'Run gofmt on these files:\n%s\n' "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go test -race ./...
+        env:
+          CGO_ENABLED: '1'
+
+  windows:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test ./...
+      - name: Check proxy settings and watchdog on the runner
+        # The trust test requires a Windows approval dialog.
+        run: go test -v -count=1 -timeout=2m -run '^(TestSystemProxyRoundTrip|TestSystemWatchdogAfterKill)$' ./internal/osint
+        env:
+          TRAFFICMCP_SYSTEM_TESTS: '1'
+
+  macos:
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test ./...
+      - name: Check proxy settings and watchdog on the runner
+        # Only the test binary needs sudo to change settings with networksetup.
+        run: |
+          go test -c -o "$RUNNER_TEMP/osint.test" ./internal/osint
+          sudo -n env TRAFFICMCP_SYSTEM_TESTS=1 "$RUNNER_TEMP/osint.test" \
+            -test.v -test.timeout=2m -test.run='^(TestSystemProxyRoundTrip|TestSystemWatchdogAfterKill)$'

@@ -342,12 +342,12 @@ Next steps:
 }
 
 func TestMain(m *testing.M) {
-	// A mistake in a test must not reach the real config folder.
+	// Keep config and captured bodies in scratch space on every system.
 	dir, err := os.MkdirTemp("", "trafficmcp-test-")
 	if err != nil {
 		panic(err)
 	}
-	for _, name := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
+	for _, name := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME", "TMPDIR", "TMP", "TEMP"} {
 		os.Setenv(name, dir)
 	}
 	code := m.Run()

@@ -44,6 +44,7 @@ checksum:
 nfpms:
   - ids: [trafficmcp]
     formats: [deb, rpm]
+    file_name_template: "{{ .ConventionalFileName }}"
     bindir: /usr/bin
     homepage: https://github.com/Prateeks16/trafficmcp
     maintainer: Prateek Sahu
@@ -65,14 +66,10 @@ scoops:
       name: scoop-bucket
       token: "{{ .Env.SCOOP_BUCKET_TOKEN }}"
 
-brews:
+homebrew_casks:
   - name: trafficmcp
-    directory: Formula
     homepage: https://github.com/Prateeks16/trafficmcp
     description: Local HTTP and HTTPS debugging proxy
-    license: MIT
-    test: |
-      system "#{bin}/trafficmcp", "version"
     repository:
       owner: Prateeks16
       name: homebrew-tap
