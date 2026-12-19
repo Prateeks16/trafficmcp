@@ -27,9 +27,12 @@ func TestReleaseNotices(t *testing.T) {
 				"-f", "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}", "./cmd/trafficmcp")
 			cmd.Dir = "../.."
 			cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+system, "GOARCH="+arch)
-			out, err := cmd.CombinedOutput()
+			// Go reports downloads on stderr, so keep that apart from the list.
+			var messages bytes.Buffer
+			cmd.Stderr = &messages
+			out, err := cmd.Output()
 			if err != nil {
-				t.Fatalf("%s/%s: %v\n%s", system, arch, err, out)
+				t.Fatalf("%s/%s: %v\n%s", system, arch, err, &messages)
 			}
 			for line := range bytes.SplitSeq(out, []byte{'\n'}) {
 				module := strings.TrimSpace(string(line))
