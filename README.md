@@ -4,6 +4,8 @@ trafficmcp is a free HTTP and HTTPS debugging proxy for coding agents. It runs o
 
 **Status: early development.** Today it has the proxy, an in-memory store, a web UI, an MCP server for coding agents, a small local API, and commands that get the traffic of browsers and terminals into the proxy.
 
+See the [changelog](CHANGELOG.md) for release changes.
+
 ## Build
 
 Needs Go 1.27 or newer.
@@ -111,6 +113,8 @@ Your old settings come back, also when something goes wrong:
 - If you have chosen another proxy in the meantime, or none, your choice stays.
 
 ### Phones (Android)
+
+> **Experimental.** `trafficmcp phone` has been tested against a simulated `adb`, not yet on a real phone or emulator. Please [open an issue](https://github.com/Prateeks16/trafficmcp/issues) if it misbehaves on your device. If the device is left with the proxy setting on, `trafficmcp phone off -serial SERIAL` restores it.
 
 Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). Enable USB debugging and approve the prompt on the device, or pair and connect using [wireless debugging](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi). Then run:
 
@@ -282,6 +286,7 @@ Masking goes by names and known patterns, so it cannot find every secret. One th
 - **A proxy script (PAC) on macOS** stays active with `-system-proxy`, and can send some hosts around trafficmcp.
 - **An upstream TLS verification failure** is reported in the proxy log. The client still has to trust the origin server when trafficmcp passes the connection through.
 - **WebSocket messages** pass through, but are not captured yet.
+- **`trafficmcp phone` is experimental.** It is untested on real Android devices. iOS is not supported.
 - The proxy and the API accept connections from this machine only.
 
 ## Good to know
@@ -290,21 +295,11 @@ Masking goes by names and known patterns, so it cannot find every secret. One th
 - The folder of the CA certificate also holds its private key (`trafficmcp-ca.key`). Never share that file.
 - Only `trafficmcp trust` and `untrust` change which certificates your system trusts, and only `-system-proxy` changes its proxy settings.
 
+See the [security policy](SECURITY.md) for private vulnerability reports and CA key locations.
+
 ## Development
 
-```sh
-go test ./...
-```
-
-CI checks formatting, vet, tests and the race detector on Linux. Windows
-runs the tests and exercises system proxy restoration on the runner. To run
-the macOS tests, including proxy restoration, open **Actions → CI → Run
-workflow**. macOS also runs on pushes and pull requests once the repository
-is public. **Packaging → Run workflow** builds and checks snapshot packages
-without publishing a release. It checks the Homebrew formula on Linux, with
-an optional **Include the macOS Homebrew check** input. Packaging also runs on
-changes to the workflow, `.goreleaser.yaml`, `go.mod` or `packaging/homebrew/`.
-On those runs, the macOS Homebrew check starts once the repository is public.
+See [Contributing](CONTRIBUTING.md) for build, test and CI commands.
 
 The web UI is plain HTML, CSS and JavaScript in `web/ui`, with no build step. The files become part of the program, so restart it after a change. To try the UI with a lot of traffic, let trafficmcp make some up:
 
@@ -316,9 +311,11 @@ It starts with that many requests, and adds another one every 200 ms. The flag i
 
 ## Releasing
 
-Run `go test ./...`, `goreleaser check` and `goreleaser release --snapshot --clean` locally to verify the release configuration. Check the version command, binaries, checksums, Linux packages and Windows archives. For a public release, tag the reviewed commit and run `goreleaser release --clean` with `GITHUB_TOKEN` and `SCOOP_BUCKET_TOKEN` set for their respective repositories. Review the Winget manifests in `dist/` and submit them after the release downloads are public.
+Check a packaging snapshot in **Actions → Packaging**, or run `goreleaser check` and `goreleaser release --snapshot --clean` locally. Replace `Unreleased` in the changelog's version heading with the release date. Tag the reviewed commit on `main` with a version such as `v0.1.0` and push the tag. The **Release** workflow runs the Linux checks, verifies the tag and changelog, and publishes the packages with the matching changelog notes.
 
-After the tag is public, render the formula into `Formula/trafficmcp.rb` in a checkout of `Prateeks16/homebrew-tap`. Use the release tag and the full commit ID it points to.
+Once the repository is public, enable [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) in its GitHub settings.
+
+After the release is public, render the formula into `Formula/trafficmcp.rb` in a checkout of `Prateeks16/homebrew-tap`. Use the release tag and the full commit ID it points to.
 
 ```sh
 tag=v0.1.0
@@ -326,6 +323,8 @@ sh packaging/homebrew/render-formula.sh "$tag" "$(git rev-parse "${tag}^{commit}
 ```
 
 Review the formula, then commit and push it in the tap repository.
+
+The release run keeps the Scoop and Winget manifests in its `windows-manifests` artifact. Scoop publishing starts once the bucket repository and its `SCOOP_BUCKET_TOKEN` secret are configured. Submit the Winget manifests to `microsoft/winget-pkgs` after the downloads are public.
 
 ## License
 

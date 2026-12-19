@@ -61,10 +61,11 @@ scoops:
     homepage: https://github.com/Prateeks16/trafficmcp
     description: Local HTTP and HTTPS debugging proxy
     license: MIT
+    skip_upload: '{{ not (isEnvSet "SCOOP_BUCKET_TOKEN") }}'
     repository:
       owner: Prateeks16
       name: scoop-bucket
-      token: "{{ .Env.SCOOP_BUCKET_TOKEN }}"
+      token: '{{ envOrDefault "SCOOP_BUCKET_TOKEN" "" }}'
 
 winget:
   - name: trafficmcp
@@ -74,6 +75,10 @@ winget:
     license: MIT
     homepage: https://github.com/Prateeks16/trafficmcp
     skip_upload: true
+    # GoReleaser needs a repository name to write the local manifests.
+    repository:
+      owner: microsoft
+      name: winget-pkgs
 
 changelog:
   use: git

@@ -8,12 +8,14 @@ on:
       - go.mod
       - packaging/homebrew/**
       - .github/workflows/packaging.yml
+      - .github/workflows/release.yml
   pull_request:
     paths:
       - .goreleaser.yaml
       - go.mod
       - packaging/homebrew/**
       - .github/workflows/packaging.yml
+      - .github/workflows/release.yml
   workflow_dispatch:
     inputs:
       macos:

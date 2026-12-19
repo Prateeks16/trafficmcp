@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    if: github.event.deleted == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            printf 'Run gofmt on these files:\n%s\n' "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go test -race ./...
+        env:
+          CGO_ENABLED: '1'
+
+  release:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tag and prepare release notes
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected a release tag in the form vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          # A reviewed commit can remain eligible after main advances.
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo 'The tagged commit must be on main.' >&2
+            exit 1
+          fi
+
+          version=${GITHUB_REF_NAME#v}
+          notes=$RUNNER_TEMP/release-notes.md
+          awk -v version="$version" '
+            /^## / {
+              if (section) exit
+              section = ($2 == version && $3 == "-")
+              next
+            }
+            section { print }
+          ' CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            printf 'CHANGELOG.md needs a nonempty section headed "## %s - DATE".\n' "$version" >&2
+            exit 1
+          fi
+          # "Unreleased" must become the release date before the tag is pushed.
+          heading=$(grep -m1 -F "## $version - " CHANGELOG.md)
+          date=${heading#"## $version - "}
+          if [[ ! "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            printf 'Replace "%s" with the release date (YYYY-MM-DD) in CHANGELOG.md.\n' "$date" >&2
+            exit 1
+          fi
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
+        with:
+          version: v2.20.3
+          install-only: true
+      - run: goreleaser release --clean --release-notes "$RUNNER_TEMP/release-notes.md"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+          SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-manifests
+          path: |
+            dist/scoop/
+            dist/winget/
+          if-no-files-found: error
