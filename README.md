@@ -21,7 +21,18 @@ go install ./cmd/trafficmcp
 trafficmcp version
 ```
 
-Once the first public release is available, use `go install github.com/Prateeks16/trafficmcp/cmd/trafficmcp@latest` or download an archive from GitHub Releases. The planned package manager commands are `winget install Prateeks16.trafficmcp`, `scoop bucket add prateeks16 https://github.com/Prateeks16/scoop-bucket` followed by `scoop install prateeks16/trafficmcp`, and `brew install --cask Prateeks16/tap/trafficmcp`.
+After the first public release, use `go install github.com/Prateeks16/trafficmcp/cmd/trafficmcp@latest` or download an archive from GitHub Releases. With an up-to-date Homebrew, run:
+
+```sh
+brew install Prateeks16/tap/trafficmcp
+```
+
+Homebrew installs Go as a build dependency and builds trafficmcp on your machine. Allow a few minutes for the build. The planned Windows package manager commands are `winget install Prateeks16.trafficmcp` and `scoop bucket add prateeks16 https://github.com/Prateeks16/scoop-bucket` followed by `scoop install prateeks16/trafficmcp`.
+
+The macOS downloads lack Developer ID signatures and notarization. The Windows downloads lack publisher signatures. `go install` and Homebrew build from source and avoid the download warning. If you trust the release download:
+
+- macOS may say it can't verify the developer. After trying to open the binary, choose **Open Anyway** under **System Settings → Privacy & Security**. [Apple Support](https://support.apple.com/en-us/102445)
+- Microsoft Defender SmartScreen may show **Windows protected your PC**. Choose **More info → Run anyway** if that option is available. [Microsoft Learn](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
 
 ## Run
 
@@ -290,8 +301,10 @@ runs the tests and exercises system proxy restoration on the runner. To run
 the macOS tests, including proxy restoration, open **Actions → CI → Run
 workflow**. macOS also runs on pushes and pull requests once the repository
 is public. **Packaging → Run workflow** builds and checks snapshot packages
-without publishing a release. It also runs on changes to the packaging
-workflow, `.goreleaser.yaml` or `go.mod`.
+without publishing a release. It checks the Homebrew formula on Linux, with
+an optional **Include the macOS Homebrew check** input. Packaging also runs on
+changes to the workflow, `.goreleaser.yaml`, `go.mod` or `packaging/homebrew/`.
+On those runs, the macOS Homebrew check starts once the repository is public.
 
 The web UI is plain HTML, CSS and JavaScript in `web/ui`, with no build step. The files become part of the program, so restart it after a change. To try the UI with a lot of traffic, let trafficmcp make some up:
 
@@ -303,8 +316,17 @@ It starts with that many requests, and adds another one every 200 ms. The flag i
 
 ## Releasing
 
-Run `go test ./...`, `goreleaser check` and `goreleaser release --snapshot --clean` locally to verify the release configuration. Check the version command, binaries, checksums, Linux packages and Windows archives. For a public release, tag the reviewed commit and run `goreleaser release --clean` with `GITHUB_TOKEN`, `SCOOP_BUCKET_TOKEN` and `HOMEBREW_TAP_TOKEN` set for their respective repositories. Review the Winget manifests in `dist/` and submit them after the release downloads are public. The Homebrew formula uses GoReleaser's `brews` section.
+Run `go test ./...`, `goreleaser check` and `goreleaser release --snapshot --clean` locally to verify the release configuration. Check the version command, binaries, checksums, Linux packages and Windows archives. For a public release, tag the reviewed commit and run `goreleaser release --clean` with `GITHUB_TOKEN` and `SCOOP_BUCKET_TOKEN` set for their respective repositories. Review the Winget manifests in `dist/` and submit them after the release downloads are public.
+
+After the tag is public, render the formula into `Formula/trafficmcp.rb` in a checkout of `Prateeks16/homebrew-tap`. Use the release tag and the full commit ID it points to.
+
+```sh
+tag=v0.1.0
+sh packaging/homebrew/render-formula.sh "$tag" "$(git rev-parse "${tag}^{commit}")" ../homebrew-tap/Formula/trafficmcp.rb
+```
+
+Review the formula, then commit and push it in the tap repository.
 
 ## License
 
-MIT. Release archives and Linux packages include [third-party notices](THIRD_PARTY_NOTICES.txt).
+MIT. Release archives, Linux packages and the Homebrew formula include [third-party notices](THIRD_PARTY_NOTICES.txt).

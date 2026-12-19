@@ -6,13 +6,20 @@ on:
     paths:
       - .goreleaser.yaml
       - go.mod
+      - packaging/homebrew/**
       - .github/workflows/packaging.yml
   pull_request:
     paths:
       - .goreleaser.yaml
       - go.mod
+      - packaging/homebrew/**
       - .github/workflows/packaging.yml
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Include the macOS Homebrew check
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -100,3 +107,66 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
+
+  homebrew:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: >-
+          ${{ fromJSON(((github.event_name == 'workflow_dispatch' && inputs.macos) ||
+          (github.event_name != 'workflow_dispatch' && github.event.repository.private == false)) &&
+          '["ubuntu-24.04", "macos-15"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Add Homebrew to PATH on Linux
+        if: runner.os == 'Linux'
+        run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+      - name: Install and test the source formula
+        shell: bash
+        run: |
+          tap=trafficmcp-ci/local
+          formula=$tap/trafficmcp
+          tag=v0.0.1
+          commit=$(git rev-parse HEAD)
+          source=$RUNNER_TEMP/trafficmcp.git
+          # Use the checked-out commit without fetching the private repository.
+          git clone --quiet --bare . "$source"
+          git -C "$source" tag -f "$tag" "$commit"
+          brew tap-new --no-git "$tap"
+          sh packaging/homebrew/render-formula.sh "$tag" "$commit" "$RUNNER_TEMP/trafficmcp.rb"
+          # Homebrew needs an explicit Git strategy for file:// URLs.
+          sed -e "s|https://github.com/Prateeks16/trafficmcp\.git|file://$source|" \
+            -e '/^      revision:/s/$/,/' -e '/^      revision:/a\
+                using:    :git' \
+            "$RUNNER_TEMP/trafficmcp.rb" > "$(brew --repository "$tap")/Formula/trafficmcp.rb"
+
+          brew install --build-from-source "$formula"
+          brew test "$formula"
+          brew audit "$formula"
+          prefix=$(brew --prefix "$formula")
+          cmp LICENSE "$prefix/share/doc/trafficmcp/LICENSE"
+          cmp THIRD_PARTY_NOTICES.txt "$prefix/share/doc/trafficmcp/THIRD_PARTY_NOTICES.txt"
+          commit_date=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ "$commit")
+          installed_version=$(trafficmcp version)
+          printf '%s\n' "$installed_version"
+          grep -Fxq "trafficmcp ${tag#v} (commit $commit, built $commit_date)" <<< "$installed_version"
+      - name: Verify the local signature and quarantine attribute
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          binary="$(brew --prefix trafficmcp-ci/local/trafficmcp)/bin/trafficmcp"
+          attributes=$(xattr "$binary")
+          if grep -Fxq com.apple.quarantine <<< "$attributes"; then
+            echo 'The installed binary is quarantined.' >&2
+            exit 1
+          fi
+          codesign --verify --strict --verbose=2 "$binary"
+          signature=$(codesign --display --verbose=2 "$binary" 2>&1)
+          grep -Fx 'Signature=adhoc' <<< "$signature"
+          "$binary" version

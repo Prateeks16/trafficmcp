@@ -66,15 +66,6 @@ scoops:
       name: scoop-bucket
       token: "{{ .Env.SCOOP_BUCKET_TOKEN }}"
 
-homebrew_casks:
-  - name: trafficmcp
-    homepage: https://github.com/Prateeks16/trafficmcp
-    description: Local HTTP and HTTPS debugging proxy
-    repository:
-      owner: Prateeks16
-      name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-
 winget:
   - name: trafficmcp
     package_identifier: Prateeks16.trafficmcp
