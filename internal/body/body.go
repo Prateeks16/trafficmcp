@@ -42,14 +42,24 @@ func (b Body) Describe() string {
 // Decode reads a body with the help of the headers that came with it. A body
 // that is damaged or was captured only in part is decoded as far as possible.
 func Decode(raw []byte, header http.Header) Body {
+	_, result, _ := decodeData(raw, header, maxDecoded, false)
+	return result
+}
+
+// DecodeData also returns the decoded bytes, for archives that keep binary data.
+func DecodeData(raw []byte, header http.Header) ([]byte, Body, error) {
+	return decodeData(raw, header, 512<<20, true)
+}
+
+func decodeData(raw []byte, header http.Header, limit int64, complete bool) ([]byte, Body, error) {
 	mediaType, charset := parseContentType(header.Get("Content-Type"))
-	data, err := decompress(raw, header.Values("Content-Encoding"))
+	data, err := decompress(raw, header.Values("Content-Encoding"), limit, complete)
 	if err != nil {
-		return Body{MediaType: mediaType + ", " + err.Error(), Size: len(raw)}
+		return nil, Body{MediaType: mediaType + ", " + err.Error(), Size: len(raw)}, err
 	}
 	out := Body{MediaType: mediaType, Size: len(data)}
 	out.Text, out.IsText = toText(data, mediaType, charset)
-	return out
+	return data, out, nil
 }
 
 // mediaTypePattern keeps free text out of our descriptions. The server chooses
@@ -67,7 +77,7 @@ func parseContentType(header string) (mediaType, charset string) {
 
 // decompress undoes the encodings, which are listed in the order in which the
 // server applied them.
-func decompress(data []byte, encodings []string) ([]byte, error) {
+func decompress(data []byte, encodings []string, limit int64, complete bool) ([]byte, error) {
 	names := strings.Split(strings.ToLower(strings.Join(encodings, ",")), ",")
 	for i := len(names) - 1; i >= 0; i-- {
 		name := strings.TrimSpace(names[i])
@@ -78,14 +88,17 @@ func decompress(data []byte, encodings []string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		unpacked, err := io.ReadAll(io.LimitReader(reader, maxDecoded))
+		unpacked, err := io.ReadAll(io.LimitReader(reader, limit+1))
 		reader.Close()
 		// Large bodies are captured only in part, so an error at the end is
 		// normal. What came out before it is still good.
-		if err != nil && len(unpacked) == 0 {
+		if complete && int64(len(unpacked)) > limit {
+			return nil, errors.New("decoded body exceeds archive limit")
+		}
+		if err != nil && (complete || len(unpacked) == 0) {
 			return nil, fmt.Errorf("damaged %s data", name)
 		}
-		data = unpacked
+		data = unpacked[:min(int64(len(unpacked)), limit)]
 	}
 	return data, nil
 }

@@ -16,15 +16,17 @@ const maxBody = 4096
 // sessionJSON is the JSON form of a session. It is separate from store.Session
 // so that the store can change without breaking programs that use the API.
 type sessionJSON struct {
-	ID         uint64      `json:"id"`
-	Start      time.Time   `json:"start"`
-	DurationMS int64       `json:"duration_ms"`
-	Method     string      `json:"method"`
-	URL        string      `json:"url"`
-	Proto      string      `json:"proto"`
-	Decrypted  bool        `json:"decrypted"`
-	Error      string      `json:"error,omitempty"`
-	Request    messageJSON `json:"request"`
+	ID           uint64      `json:"id"`
+	Start        time.Time   `json:"start"`
+	DurationMS   int64       `json:"duration_ms"`
+	Method       string      `json:"method"`
+	URL          string      `json:"url"`
+	Proto        string      `json:"proto"`
+	Imported     bool        `json:"imported"`
+	TunnelReason string      `json:"tunnel_reason,omitempty"`
+	Decrypted    bool        `json:"decrypted"`
+	Error        string      `json:"error,omitempty"`
+	Request      messageJSON `json:"request"`
 	// Response is missing if the server never answered.
 	Response *messageJSON `json:"response,omitempty"`
 }
@@ -46,27 +48,34 @@ type bodyJSON struct {
 
 func newSessionJSON(s store.Session) sessionJSON {
 	out := sessionJSON{
-		ID:         s.ID,
-		Start:      s.Start,
-		DurationMS: s.Duration.Milliseconds(),
-		Method:     s.Method,
-		URL:        s.URL,
-		Proto:      s.Proto,
-		Decrypted:  s.Decrypted,
-		Error:      s.Error,
+		ID:           s.ID,
+		Start:        s.Start,
+		DurationMS:   s.Duration.Milliseconds(),
+		Method:       s.Method,
+		URL:          s.URL,
+		Proto:        s.Proto,
+		Decrypted:    s.Decrypted,
+		Imported:     s.Imported,
+		TunnelReason: s.TunnelReason,
+		Error:        s.Error,
 		Request: messageJSON{
 			Headers: s.RequestHeader,
-			Body:    newBodyJSON(s.RequestBody, s.RequestSize),
+			Body:    sessionBodyJSON(s, true, s.RequestSize),
 		},
 	}
 	if s.Status != 0 {
 		out.Response = &messageJSON{
 			Status:  s.Status,
 			Headers: s.ResponseHeader,
-			Body:    newBodyJSON(s.ResponseBody, s.ResponseSize),
+			Body:    sessionBodyJSON(s, false, s.ResponseSize),
 		}
 	}
 	return out
+}
+
+func sessionBodyJSON(s store.Session, request bool, size int64) bodyJSON {
+	data, _ := s.ReadBody(request, maxBody+utf8.UTFMax)
+	return newBodyJSON(data, size)
 }
 
 func newBodyJSON(body []byte, size int64) bodyJSON {

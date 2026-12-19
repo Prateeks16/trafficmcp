@@ -47,6 +47,14 @@ func (t *tools) find(id uint64) (store.Session, error) {
 // everything that was captured inside.
 func (t *tools) detail(s store.Session) string {
 	var out strings.Builder
+	if s.Imported {
+		out.WriteString("Imported from HAR.\n")
+	}
+	if s.TunnelReason != "" {
+		fmt.Fprintf(&out, "Tunnel %d (%s), took %s, up %s, down %s.\n", s.ID, s.TunnelReason, s.Duration.Round(time.Millisecond), summary.Size(s.RequestSize), summary.Size(s.ResponseSize))
+		out.WriteString(captured(s.URL + "\n" + s.Error))
+		return out.String()
+	}
 	fmt.Fprintf(&out, "Request %d: %s\n", s.ID, outcome(s))
 	fmt.Fprintf(&out, "Started %s, took %s. %s.\n", s.Start.Format(time.RFC3339), s.Duration.Round(time.Millisecond), connection(s))
 

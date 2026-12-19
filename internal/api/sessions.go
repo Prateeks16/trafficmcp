@@ -62,6 +62,8 @@ type rowJSON struct {
 	ResponseSize int64  `json:"response_size"`
 	DurationMS   int64  `json:"duration_ms"`
 	Failed       bool   `json:"failed"`
+	Imported     bool   `json:"imported"`
+	TunnelReason string `json:"tunnel_reason,omitempty"`
 	Decrypted    bool   `json:"decrypted"`
 }
 
@@ -122,12 +124,14 @@ func newRow(s store.Session) rowJSON {
 		Method:       s.Method,
 		Host:         host,
 		Path:         shorten(path),
-		Type:         summary.Type(s.ResponseHeader.Get("Content-Type")),
+		Type:         summary.SessionType(s),
 		RequestSize:  s.RequestSize,
 		ResponseSize: s.ResponseSize,
 		DurationMS:   s.Duration.Milliseconds(),
 		Failed:       s.Error != "",
 		Decrypted:    s.Decrypted,
+		Imported:     s.Imported,
+		TunnelReason: s.TunnelReason,
 	}
 }
 

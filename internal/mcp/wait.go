@@ -39,12 +39,14 @@ func (t *tools) waitForRequest(ctx context.Context, args waitArgs) (string, erro
 	defer cancel()
 
 	for {
+		last := t.source.LastID()
 		for _, session := range t.source.Since(cursor) {
 			cursor = session.ID
 			if s, ok := t.match(f, session); ok {
 				return t.detail(s) + fmt.Sprintf("To wait for the one after it, pass since=%d.\n", s.ID), nil
 			}
 		}
+		cursor = max(last, cursor)
 		err := t.source.Wait(ctx, cursor)
 		if errors.Is(err, context.DeadlineExceeded) {
 			return fmt.Sprintf("Timed out: no matching request finished within %d seconds. To go on from here, pass since=%d.\n", seconds, cursor), nil

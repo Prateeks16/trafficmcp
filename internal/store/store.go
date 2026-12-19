@@ -1,4 +1,4 @@
-// Package store keeps the captured HTTP exchanges ("sessions") in memory.
+// Package store keeps the captured HTTP exchanges ("sessions") and their bodies.
 //
 // Every session gets an ID when it is added: 1, 2, 3 and so on. The ID is also
 // a position in time, so "everything after 12" is all a caller needs to ask to
@@ -8,6 +8,7 @@ package store
 import (
 	"context"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 )
@@ -33,28 +34,40 @@ type Session struct {
 	ResponseHeader http.Header
 
 	// The bodies are the bytes sent over the wire, so they may be compressed.
-	// A very large body is only partly kept. The sizes count all of it.
+	// Large bodies live in files. The sizes count all bytes seen, including
+	// bytes that could not be kept.
 	RequestBody  []byte
 	ResponseBody []byte
 	RequestSize  int64
 	ResponseSize int64
 
-	Decrypted bool   // true for HTTPS that the proxy decrypted, false for plain HTTP
-	Error     string // why the exchange failed, empty if it did not
+	requestFile, responseFile       bodyFile
+	Imported                        bool
+	RequestDecoded, ResponseDecoded bool
+	TunnelReason                    string // listed or auto; sizes are bytes up and down
+	ServerIP, Connection            string
+	Receive                         time.Duration // time after response headers, if measured
+	Decrypted                       bool          // true for HTTPS that the proxy decrypted, false for plain HTTP
+	Error                           string        // why the exchange failed, empty if it did not
 }
 
 func (s *Session) bodyBytes() int64 {
-	return int64(len(s.RequestBody) + len(s.ResponseBody))
+	return int64(cap(s.RequestBody) + cap(s.ResponseBody))
 }
 
 // Store holds sessions in ID order. It is safe for concurrent use.
 type Store struct {
 	maxBodyBytes int64
+	maxDisk      int64
+	dir          string
 
 	mu        sync.RWMutex // guards everything below
 	sessions  []Session    // oldest first, with no gaps between IDs
 	lastID    uint64
 	bodyBytes int64
+	diskBytes int64 // includes bodies still being recorded
+	closed    bool
+	writing   map[*os.File]struct{}
 	added     chan struct{} // closed by the next Add, to wake up Wait
 }
 
@@ -69,10 +82,14 @@ func (st *Store) Add(s Session) uint64 {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 
+	if st.closed {
+		st.removeFiles(s)
+		return 0
+	}
 	st.lastID++
 	s.ID = st.lastID
 	st.sessions = append(st.sessions, s)
-	st.bodyBytes += s.bodyBytes()
+	st.bodyBytes += st.memorySize(s)
 	st.dropOldest()
 
 	// Closing a channel wakes up everyone who waits on it, however many there
@@ -85,11 +102,44 @@ func (st *Store) Add(s Session) uint64 {
 // dropOldest removes sessions until the bodies fit the cap. The caller holds mu.
 func (st *Store) dropOldest() {
 	for st.bodyBytes > st.maxBodyBytes && len(st.sessions) > 0 {
-		st.bodyBytes -= st.sessions[0].bodyBytes()
-		// Slicing alone would leave the old session in the array behind the
-		// slice, and its bodies could never be freed. So clear it first.
-		st.sessions[0] = Session{}
-		st.sessions = st.sessions[1:]
+		st.dropFirst()
+	}
+}
+
+func (st *Store) dropFirst() {
+	s := st.sessions[0]
+	st.bodyBytes -= st.memorySize(s)
+	st.removeFiles(s)
+	// Clear references before slicing so the old session can be freed.
+	st.sessions[0] = Session{}
+	st.sessions = st.sessions[1:]
+}
+
+func (st *Store) memorySize(s Session) int64 {
+	size := s.bodyBytes()
+	if st.dir == "" {
+		return size
+	}
+	// Count session and header storage as well, so even empty HTTP traffic
+	// and tunnels are bounded. Map and slice overhead is an estimate.
+	size += int64(512 + len(s.URL) + len(s.Error) + len(s.Method) + len(s.Proto))
+	for _, headers := range []http.Header{s.RequestHeader, s.ResponseHeader} {
+		for name, values := range headers {
+			size += int64(64 + len(name))
+			for _, value := range values {
+				size += int64(16 + len(value))
+			}
+		}
+	}
+	return size
+}
+
+func (st *Store) removeFiles(s Session) {
+	for _, file := range []bodyFile{s.requestFile, s.responseFile} {
+		if file.path != "" {
+			os.Remove(file.path)
+			st.diskBytes -= file.size
+		}
 	}
 }
 
@@ -120,6 +170,13 @@ func (st *Store) Since(seq uint64) []Session {
 	}
 	// Copy, because dropOldest clears elements of the original in place.
 	return append([]Session(nil), st.sessions[skip:]...)
+}
+
+// Usage reports retained memory and disk bytes. Disk includes open recordings.
+func (st *Store) Usage() (memory, disk int64) {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	return st.bodyBytes, st.diskBytes
 }
 
 // LastID returns the newest ID given out so far, or 0 if nothing was added.

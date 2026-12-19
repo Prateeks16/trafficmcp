@@ -57,6 +57,7 @@ func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 	// The context ends when the client closes the connection.
 	ctx, flusher := r.Context(), http.NewResponseController(w)
 	for {
+		last := u.store.LastID()
 		for _, s := range u.store.Since(since) {
 			data, err := json.Marshal(streamRow{rowJSON: newRow(s), Match: f.Match(s)})
 			if err != nil {
@@ -65,6 +66,8 @@ func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "id: %d\ndata: %s\n\n", s.ID, data)
 			since = s.ID
 		}
+		// An exchange too big to retain can still advance the store cursor.
+		since = max(since, last)
 		// Without Flush, the server would collect a few kilobytes first.
 		if err := flusher.Flush(); err != nil {
 			return

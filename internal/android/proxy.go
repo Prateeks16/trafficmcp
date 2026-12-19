@@ -13,11 +13,11 @@ import (
 )
 
 const (
-	httpProxy = "http_proxy"
-	proxyHost = "global_http_proxy_host"
-	proxyPort = "global_http_proxy_port"
-	missing   = "null" // what settings get prints for a missing key
-	clear     = ":0"
+	httpProxy  = "http_proxy"
+	proxyHost  = "global_http_proxy_host"
+	proxyPort  = "global_http_proxy_port"
+	missing    = "null" // what settings get prints for a missing key
+	clearProxy = ":0"
 )
 
 // Android can update the split settings when http_proxy changes, so save them
@@ -215,30 +215,42 @@ func (s state) restoreAddress() string {
 	if (pac == missing || pac == "") && host != missing && host != "" && !strings.Contains(host, ":") && port > 0 && port <= 65535 {
 		return net.JoinHostPort(host, strconv.Itoa(port))
 	}
-	return clear
+	return clearProxy
 }
 
 // Android's proxy service reads http_proxy asynchronously and can change the
 // split settings. Give it a chance to process the new address before undoing
 // those side effects or deleting the :0 that tells it to clear the proxy.
 func (d *Device) waitForProxyUpdate(ctx context.Context, s *state, target string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if target == s.address() {
 		return nil
 	}
 	wait, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	timeout := func(err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if wait.Err() == context.DeadlineExceeded && errors.Is(err, context.DeadlineExceeded) {
+			return nil
+		}
+		return err
+	}
 	for {
 		host, err := d.setting(wait, "get", proxyHost)
 		if err != nil || host != "127.0.0.1" {
-			return err
+			return timeout(err)
 		}
 		port, err := d.setting(wait, "get", proxyPort)
 		if err != nil || port != strconv.Itoa(s.Port) {
-			return err
+			return timeout(err)
 		}
 		select {
 		case <-wait.Done():
-			return wait.Err()
+			return timeout(wait.Err())
 		case <-time.After(50 * time.Millisecond):
 		}
 	}

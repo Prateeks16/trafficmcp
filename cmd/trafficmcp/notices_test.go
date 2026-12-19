@@ -1,0 +1,43 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+func TestReleaseNotices(t *testing.T) {
+	notices, err := os.ReadFile("../../THIRD_PARTY_NOTICES.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := make(map[string]bool)
+	for _, line := range strings.Split(string(notices), "\n") {
+		lines[strings.TrimSuffix(line, "\r")] = true
+	}
+	if !lines["Go standard library"] {
+		t.Error("missing the Go standard library notice")
+	}
+	checked := make(map[string]bool)
+	for _, system := range []string{"windows", "darwin", "linux"} {
+		for _, arch := range []string{"amd64", "arm64"} {
+			cmd := exec.CommandContext(t.Context(), "go", "list", "-buildvcs=false", "-deps",
+				"-f", "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}", "./cmd/trafficmcp")
+			cmd.Dir = "../.."
+			cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+system, "GOARCH="+arch)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%s/%s: %v\n%s", system, arch, err, out)
+			}
+			for line := range bytes.SplitSeq(out, []byte{'\n'}) {
+				module := strings.TrimSpace(string(line))
+				if module != "" && !checked[module] && !lines["Module: "+module] {
+					t.Errorf("%s/%s: missing notice for %s", system, arch, module)
+				}
+				checked[module] = true
+			}
+		}
+	}
+}

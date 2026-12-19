@@ -12,6 +12,17 @@ Needs Go 1.27 or newer.
 go build ./cmd/trafficmcp
 ```
 
+## Install
+
+From a local checkout:
+
+```sh
+go install ./cmd/trafficmcp
+trafficmcp version
+```
+
+Once the first public release is available, use `go install github.com/Prateeks16/trafficmcp/cmd/trafficmcp@latest` or download an archive from GitHub Releases. The planned package manager commands are `winget install Prateeks16.trafficmcp`, `scoop bucket add prateeks16 https://github.com/Prateeks16/scoop-bucket` followed by `scoop install prateeks16/trafficmcp`, and `brew install Prateeks16/tap/trafficmcp`.
+
 ## Run
 
 Start the proxy. It prints the address of the [web UI](#web-ui), its other addresses, and the path of its CA certificate:
@@ -143,9 +154,40 @@ The box at the top filters the table. All terms must match:
 | / | goes to the filter |
 | Esc | clears the filter |
 
-**The page shows secrets as they are**, such as passwords and tokens, because it is your own traffic on your own machine. Only the tools for agents mask them. Think of this before you share your screen or a copied command.
+**The request details and copied commands show original values**, including passwords and tokens. The toolbar exports HAR files with text secrets masked by default.
 
 Headers are sorted by name. The order in which they were sent is not known.
+
+## HAR files
+
+Use **Export HAR** to download the sessions that match the current web filter. Use **Import HAR** to open a HAR from Chrome DevTools, Firefox or another trafficmcp instance. Imported sessions get new IDs and appear as `imported` in the table and the changes feed.
+
+The CLI uses the running proxy. Pass `-api` if it listens on a different port.
+
+```sh
+trafficmcp har export -o login.har method:POST host:example.com
+trafficmcp har import login.har
+```
+
+Without `-o`, the CLI writes the HAR to stdout and reports the masking mode on stderr. HAR exports use the same masking rules as MCP for text. Binary payloads are included. Use `har export -unmask` or `GET /api/har?unmask=1` when you need original values. The loopback API accepts a HAR up to 512 MiB in `POST /api/har`. WebSocket entries retain their handshake details. Imports skip malformed entries and unsupported schemes such as `data:`, and report both counts plus the first skip reason. A damaged JSON stream stops the import and leaves any earlier entries in the session list.
+
+## Capture storage
+
+The running proxy keeps up to 1 GiB of retained session data in memory by default. Request and response bodies over 1 MiB stream to a private temporary folder named `trafficmcp-<pid>`. The disk limit defaults to 4 GiB. The oldest sessions and their files are dropped as space is needed. A body that cannot fit on disk still reaches the client, and its capture may be incomplete. `-max-memory` and `-max-disk` accept bytes or binary units such as `64MB`.
+
+The process removes its body directory on exit. Startup removes a leftover directory for the current PID and checks for directories left by dead processes. `-max-memory` counts retained session metadata and in-memory bodies. The process also uses memory for active streams, temporary allocations from reads such as HAR export, and the Go runtime. By default the Go collector uses a soft target of 125% of `-max-memory` plus 32 MiB. Set `GOMEMLIMIT` to supply your own target. Export a HAR to keep traffic after the proxy stops.
+
+## TLS passthrough
+
+Use `-passthrough` with `start`, `mcp` or `phone` to tunnel selected HTTPS hosts:
+
+```sh
+trafficmcp start -passthrough login.example.com,*.payments.example.com
+```
+
+You can also put one pattern per line in `passthrough.txt`, next to the CA certificate. `#` starts a comment. `*.payments.example.com` matches subdomains at any depth. Add `payments.example.com` separately to match that exact host.
+
+When a client rejects the proxy certificate and the host has yet to complete a decrypted handshake in this run, new connections to that host pass through for five minutes. A later rejection after a successful handshake leaves decryption enabled and records a failed CONNECT with a hint about the CA. Pass `-no-auto-passthrough` to `start`, `mcp`, or `phone` to disable this fallback. The configured passthrough list still applies. Each completed tunnel appears as `tunnel` with its host and port, bytes sent and received, duration, and reason (`listed` or `auto`). A tunnel carries encrypted bytes, so it has no captured HTTP headers or bodies.
 
 ## Connect a coding agent
 
@@ -206,6 +248,7 @@ The agent sees nothing until the program it works on uses the proxy. In the term
 | `changes_since` | what is new since the last call |
 | `wait_for_request` | the next request that matches, as soon as it has finished |
 | `export_curl` | a `curl` command that repeats a request |
+| `export_har` | the path and entry count of a masked HAR saved locally |
 
 Most tools take a filter, in the same language as the [web UI](#web-ui).
 
@@ -226,14 +269,13 @@ Masking goes by names and known patterns, so it cannot find every secret. One th
 - **The order of headers is not kept.** Go, the language of trafficmcp, stores them in a map, which has no order. So they are shown sorted by name.
 - **The certificate bundle on Windows can miss a root certificate.** Windows downloads some of them only when it first needs them. This can affect a program in a terminal with `trafficmcp env` when it goes around the proxy.
 - **A proxy script (PAC) on macOS** stays active with `-system-proxy`, and can send some hosts around trafficmcp.
-- **HTTPS to a bare IP address**, such as `https://127.0.0.1:8443`, fails. This is a problem in go-mitmproxy, the library behind the proxy. Use a host name such as `localhost`.
-- **Some failed HTTPS connections are only logged, not captured:** a server whose certificate is not trusted, and a client that rejects the CA of trafficmcp. Capturing them would mean giving up HTTP/2 between the client and the proxy. The log goes to the terminal of `start` (`start -v` shows more). A rejected CA appears there only as a short TLS error, such as `EOF`.
+- **An upstream TLS verification failure** is reported in the proxy log. The client still has to trust the origin server when trafficmcp passes the connection through.
 - **WebSocket messages** pass through, but are not captured yet.
 - The proxy and the API accept connections from this machine only.
 
 ## Good to know
 
-- Captured requests can contain passwords, cookies and tokens. They are kept in memory only, and the API answers only to this machine. Secrets are masked in the MCP tools, but not in the web UI, in `trafficmcp changes` and under `/api/`.
+- Captured requests can contain passwords, cookies and tokens. They stay in memory or the run's private body directory, and the API answers only to this machine. The web UI, `trafficmcp changes` and the detail API show original values. MCP and HAR export mask by default.
 - The folder of the CA certificate also holds its private key (`trafficmcp-ca.key`). Never share that file.
 - Only `trafficmcp trust` and `untrust` change which certificates your system trusts, and only `-system-proxy` changes its proxy settings.
 
@@ -251,6 +293,10 @@ go run ./cmd/trafficmcp start -demo 10000
 
 It starts with that many requests, and adds another one every 200 ms. The flag is not in the help text, as it is of no use otherwise.
 
+## Releasing
+
+Run `go test ./...`, `goreleaser check` and `goreleaser release --snapshot --clean` locally to verify the release configuration. Check the version command, binaries, checksums, Linux packages and Windows archives. For a public release, tag the reviewed commit and run `goreleaser release --clean` with `GITHUB_TOKEN`, `SCOOP_BUCKET_TOKEN` and `HOMEBREW_TAP_TOKEN` set for their respective repositories. Review the Winget manifests in `dist/` and submit them after the release downloads are public. The Homebrew formula uses GoReleaser's `brews` section.
+
 ## License
 
-MIT
+MIT. Release archives and Linux packages include [third-party notices](THIRD_PARTY_NOTICES.txt).

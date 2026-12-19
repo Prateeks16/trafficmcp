@@ -17,10 +17,14 @@
         placeholder="Filter: users host:example.com status:4xx method:POST type:json error -host:cdn.example.com">
       <p id="filter-error" role="alert" hidden></p>
     </div>
+    <button id="export-har" type="button">Export HAR</button>
+    <button id="import-har" type="button">Import HAR</button>
+    <input id="har-file" type="file" accept=".har,application/json" hidden>
     <output id="count" title="Requests that match the filter, of all requests"></output>
     <output id="connection"></output>
   </header>
 
+  <p id="har-message" class="note" role="status" hidden></p>
   <main>
     <!-- The table is made of divs, because a real table cannot leave out the
          rows that are scrolled out of view. The roles tell screen readers. -->

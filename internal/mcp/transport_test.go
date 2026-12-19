@@ -20,7 +20,7 @@ import (
 func startHTTP(t *testing.T, st *store.Store) *httptest.Server {
 	t.Helper()
 	server := mcp.NewServer(mcp.Options{Source: st, Redactor: redact.New(nil)})
-	web := httptest.NewServer(api.NewServer(st, mcp.NewHTTPHandler(server)).Handler)
+	web := httptest.NewServer(api.NewServer(st, mcp.NewHTTPHandler(server), redact.New(nil)).Handler)
 	t.Cleanup(web.Close)
 	return web
 }

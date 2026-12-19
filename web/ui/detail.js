@@ -40,6 +40,7 @@ export class Detail {
     try {
       const data = await loadDetail(id, signal);
       this.data = data;
+      this.copyButton.hidden = Boolean(data.tunnel_reason);
       this.title.replaceChildren(
         element('span', statusClass(data), statusText(data)),
         ` ${data.method} ${data.url}`,
@@ -94,6 +95,10 @@ export class Detail {
 
   render() {
     if (!this.data) return;
+    if (this.data.tunnel_reason) {
+      this.panel.replaceChildren(...timingView(this.data));
+      return;
+    }
     const views = {
       headers: () => headersView(this.data),
       request: () => bodyView(this.id, 'request', this.data.request.body),
@@ -153,8 +158,8 @@ function timingView(data) {
     ['Started', new Date(data.start).toLocaleString()],
     ['Exact start', data.start],
     ['Duration', formatDuration(data.duration_ms)],
-    ['Request body', formatSize(data.request_size)],
-    ['Response body', formatSize(data.response_size)],
+    [data.tunnel_reason ? 'Bytes up' : 'Request body', formatSize(data.request_size)],
+    [data.tunnel_reason ? 'Bytes down' : 'Response body', formatSize(data.response_size)],
     ['Protocol', data.proto || 'unknown'],
     ['Connection', connection(data)],
   ];
@@ -163,6 +168,8 @@ function timingView(data) {
 }
 
 function connection(data) {
+  if (data.tunnel_reason) return `HTTPS tunnel (${data.tunnel_reason})`;
+  if (data.imported) return 'Imported from HAR';
   if (data.decrypted) return 'HTTPS, decrypted by the proxy';
   if (data.method === 'CONNECT') return 'HTTPS, but the server could not be reached';
   return 'plain HTTP, not encrypted';

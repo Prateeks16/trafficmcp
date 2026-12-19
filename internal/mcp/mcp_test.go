@@ -342,18 +342,18 @@ func TestEmptyStoreExplainsSetup(t *testing.T) {
 	}
 }
 
-func TestToolsAreReadOnlyAndDescribed(t *testing.T) {
+func TestToolAnnotationsAndDescriptions(t *testing.T) {
 	session := connectTo(t, newTestServer(testStore(t)))
 	list, err := session.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Tools) != 7 {
-		t.Errorf("%d tools, want 7", len(list.Tools))
+	if len(list.Tools) != 8 {
+		t.Errorf("%d tools, want 8", len(list.Tools))
 	}
 	for _, tool := range list.Tools {
-		if tool.Description == "" || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
-			t.Errorf("%s has no description, or is not marked as read-only", tool.Name)
+		if tool.Description == "" || tool.Annotations == nil || tool.Annotations.ReadOnlyHint != (tool.Name != "export_har") {
+			t.Errorf("%s has no description or the wrong read-only hint", tool.Name)
 		}
 	}
 }

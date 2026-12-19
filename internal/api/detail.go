@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -66,13 +67,13 @@ func newDetail(s store.Session) detailJSON {
 		Error:   s.Error,
 		Request: partJSON{
 			Headers: sortedHeaders(s.RequestHeader),
-			Body:    newText(s.RequestBody, s.RequestSize, s.RequestHeader),
+			Body:    newText(s, true),
 		},
 	}
 	if s.Status != 0 {
 		out.Response = &partJSON{
 			Headers: sortedHeaders(s.ResponseHeader),
-			Body:    newText(s.ResponseBody, s.ResponseSize, s.ResponseHeader),
+			Body:    newText(s, false),
 		}
 	}
 	return out
@@ -91,17 +92,29 @@ func sortedHeaders(header http.Header) []headerJSON {
 	return headers
 }
 
-func newText(raw []byte, size int64, header http.Header) textJSON {
+func newText(s store.Session, request bool) textJSON {
+	size := s.ResponseSize
+	if request {
+		size = s.RequestSize
+	}
+	header := s.BodyHeaders(request)
+	reader, captured, err := s.OpenBody(request)
+	var raw []byte
+	if err == nil {
+		defer reader.Close()
+		raw, _ = io.ReadAll(io.LimitReader(reader, 32<<20))
+	}
 	decoded := body.Decode(raw, header)
 	out := textJSON{
 		Size:      size,
-		Captured:  int64(len(raw)),
+		Captured:  captured,
 		Encoding:  strings.Join(header.Values("Content-Encoding"), ", "),
 		MediaType: decoded.MediaType,
 		IsText:    decoded.IsText,
 		Text:      decoded.Text,
 		TextSize:  len(decoded.Text),
 	}
+	out.Truncated = int64(len(raw)) < captured
 	if len(out.Text) > maxText {
 		// The cut can go through a character, and ToValidUTF8 drops that part.
 		out.Text = strings.ToValidUTF8(out.Text[:maxText], "")

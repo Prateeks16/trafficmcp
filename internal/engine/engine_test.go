@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"crypto/tls"
 	"crypto/x509"
 	"io"
@@ -20,14 +19,21 @@ import (
 
 // startProxy runs a real proxy on a free port. It returns the store that the
 // proxy fills, and a client that uses the proxy and trusts its CA.
-func startProxy(t *testing.T, insecureUpstream bool) (*store.Store, *http.Client) {
+func startProxy(t *testing.T, insecureUpstream bool, passthrough ...string) (*store.Store, *http.Client) {
+	t.Helper()
+	return startProxyWithOptions(t, Options{InsecureUpstream: insecureUpstream, Passthrough: passthrough})
+}
+
+func startProxyWithOptions(t *testing.T, opts Options) (*store.Store, *http.Client) {
 	t.Helper()
 	authority, err := ca.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := store.New(store.DefaultMaxBodyBytes)
-	engine, err := New(Options{CA: authority, Store: st, InsecureUpstream: insecureUpstream})
+	st := store.NewWithDisk(t.TempDir(), store.DefaultMaxBodyBytes, store.DefaultMaxDisk)
+	t.Cleanup(func() { st.Close() })
+	opts.CA, opts.Store = authority, st
+	engine, err := New(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,8 +199,7 @@ func TestCaptureFailures(t *testing.T) {
 func TestUntrustedServerIsRefused(t *testing.T) {
 	secure := httptest.NewTLSServer(http.HandlerFunc(echo))
 	defer secure.Close()
-	// Use a name, because an HTTPS address with an IP fails for another reason
-	// (see the package doc) and would make this test pass by accident.
+	// Use a name to isolate upstream verification from the IP and SNI fallback.
 	address := strings.Replace(secure.URL, "127.0.0.1", "localhost", 1)
 
 	_, client := startProxy(t, false)
@@ -211,12 +216,12 @@ func TestUntrustedServerIsRefused(t *testing.T) {
 	}
 }
 
-func TestLargeBodiesAreKeptInPart(t *testing.T) {
+func TestLargeBodiesSpill(t *testing.T) {
 	plain := httptest.NewServer(http.HandlerFunc(echo))
 	defer plain.Close()
 	st, client := startProxy(t, false)
 
-	large := strings.Repeat("0123456789", maxBuffered/10+1000)
+	large := strings.Repeat("0123456789", (3<<20)/10+1)
 	if status, answer := post(t, client, plain.URL, large); status != 201 || answer != large {
 		t.Fatalf("client got %d and %d bytes, want 201 and the %d bytes it sent", status, len(answer), len(large))
 	}
@@ -225,9 +230,14 @@ func TestLargeBodiesAreKeptInPart(t *testing.T) {
 	if size := int64(len(large)); got.RequestSize != size || got.ResponseSize != size {
 		t.Errorf("sizes = %d and %d, want %d", got.RequestSize, got.ResponseSize, size)
 	}
-	kept := []byte(large[:maxBuffered])
-	if !bytes.Equal(got.RequestBody, kept) || !bytes.Equal(got.ResponseBody, kept) {
-		t.Errorf("kept %d and %d bytes, want the first %d", len(got.RequestBody), len(got.ResponseBody), len(kept))
+	if len(got.RequestBody) != 0 || len(got.ResponseBody) != 0 {
+		t.Fatal("large bodies stayed in memory")
+	}
+	for _, request := range []bool{true, false} {
+		data, err := got.ReadBody(request, -1)
+		if err != nil || string(data) != large {
+			t.Fatalf("read spilled body: got %d bytes, %v", len(data), err)
+		}
 	}
 	if got.Error != "" {
 		t.Errorf("Error = %q, want none", got.Error)

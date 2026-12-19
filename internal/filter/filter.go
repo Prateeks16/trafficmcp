@@ -80,7 +80,8 @@ func parseTerm(word string) (term, error) {
 		return func(s store.Session) bool { return strings.EqualFold(s.Method, value) }, nil
 	case "type":
 		return func(s store.Session) bool {
-			return strings.EqualFold(summary.Type(s.ResponseHeader.Get("Content-Type")), value)
+			return strings.EqualFold(summary.SessionType(s), value) ||
+				strings.EqualFold(summary.Type(s.ResponseHeader.Get("Content-Type")), value)
 		}, nil
 	default:
 		return nil, fmt.Errorf("unknown key %q (the keys are host, status, method and type; words without a colon search in the URL)", key)

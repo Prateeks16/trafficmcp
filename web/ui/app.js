@@ -1,7 +1,7 @@
 // The start of the UI: it connects the filter box, the table, the detail pane
 // and the stream of new requests.
 
-import { loadRows, openStream } from './api.js';
+import { exportHAR, importHAR, loadRows, openStream } from './api.js';
 import { Detail } from './detail.js';
 import { Table } from './table.js';
 
@@ -10,6 +10,40 @@ const filterBox = byID('filter');
 const filterError = byID('filter-error');
 const tableBox = byID('table');
 const detailPane = byID('detail');
+const exportButton = byID('export-har');
+const importButton = byID('import-har');
+const filePicker = byID('har-file');
+
+exportButton.addEventListener('click', () => runHAR(exportButton, 'Exporting HAR…', async () => {
+  await exportHAR(filterBox.value);
+  return 'HAR export ready.';
+}));
+importButton.addEventListener('click', () => filePicker.click());
+filePicker.addEventListener('change', () => {
+  const file = filePicker.files[0];
+  filePicker.value = '';
+  if (!file) return;
+  runHAR(importButton, 'Importing HAR…', async () => {
+    const { imported, skipped, first_skip_reason: reason } = await importHAR(file);
+    await reload();
+    const note = reason ? ` (${reason})` : '';
+    return `Imported ${imported} entries, skipped ${skipped}${note}.`;
+  });
+});
+
+async function runHAR(button, progress, action) {
+  const message = byID('har-message');
+  message.textContent = progress;
+  message.hidden = false;
+  button.disabled = true;
+  try {
+    message.textContent = await action();
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
 
 const detail = new Detail(detailPane, () => {
   table.clearSelection();
@@ -125,6 +159,7 @@ document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const inFilter = event.target === filterBox;
   const inDetail = detailPane.contains(event.target);
+  if (event.target instanceof HTMLButtonElement && !inDetail && event.key === 'Enter') return;
 
   if (event.key === '/' && !inFilter) {
     filterBox.focus();

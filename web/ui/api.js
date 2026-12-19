@@ -4,7 +4,10 @@
 // get fetches an address, and turns an error answer into an Error with the
 // message of the server. Its status tells a bad filter from a lost connection.
 async function get(address, signal) {
-  const response = await fetch(address, { signal });
+  return checked(await fetch(address, { signal }));
+}
+
+async function checked(response) {
   if (!response.ok) {
     const error = new Error((await response.text()).trim());
     error.status = response.status;
@@ -45,6 +48,23 @@ export async function loadCurl(id) {
 
 export function rawBodyAddress(id, part) {
   return `/api/sessions/${id}/body/${part}?raw=1`;
+}
+
+export async function exportHAR(filter) {
+  const query = new URLSearchParams({ filter });
+  const response = await checked(await fetch(`/api/har?${query}`));
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = 'trafficmcp.har';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+export async function importHAR(file) {
+  const response = await checked(await fetch('/api/har', {
+    method: 'POST', body: file, headers: { 'Content-Type': 'application/json' },
+  }));
+  return response.json();
 }
 
 // openStream calls onRow for every new session after lastID. An EventSource

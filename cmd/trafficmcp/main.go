@@ -39,6 +39,8 @@ const usage = `Usage:
   trafficmcp start     run the proxy and the web UI
   trafficmcp mcp       run the MCP server for an agent, and the proxy if needed
   trafficmcp changes   list what a running proxy has captured
+  trafficmcp har       export or import a HAR file
+  trafficmcp version   print build information
 
   trafficmcp trust     make this system trust the CA certificate (-status: ask)
   trafficmcp untrust   remove the CA certificate again
@@ -65,6 +67,10 @@ func main() {
 		err = start(ctx, args)
 	case "mcp":
 		err = serveMCP(ctx, args)
+	case "version", "-version":
+		printVersion()
+	case "har":
+		err = harCommand(ctx, args)
 	case "changes":
 		err = changes(args)
 	case "trust":

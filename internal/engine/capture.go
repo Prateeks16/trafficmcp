@@ -3,7 +3,9 @@ package engine
 import (
 	"cmp"
 	"io"
+	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -27,7 +29,21 @@ type capture struct {
 
 	// uploads holds the *bodyRecorder of each streamed request body by flow ID,
 	// from the moment it is sent until the flow is stored.
-	uploads sync.Map
+	uploads   sync.Map
+	headersAt sync.Map
+}
+
+func (c *capture) Requestheaders(f *proxy.Flow) {
+	f.Stream = f.Request.Raw().ContentLength > store.SpillThreshold
+}
+
+func (c *capture) Responseheaders(f *proxy.Flow) {
+	if f.Request.Method == http.MethodConnect {
+		return
+	}
+	c.headersAt.Store(f.Id, time.Now())
+	length, _ := strconv.ParseInt(f.Response.Header.Get("Content-Length"), 10, 64)
+	f.Stream = f.Stream || length > store.SpillThreshold
 }
 
 // Response runs when a response has been read completely.
@@ -59,7 +75,7 @@ func (c *capture) StreamRequestModifier(f *proxy.Flow, body io.Reader) io.Reader
 	if !f.Stream {
 		return body
 	}
-	upload := &bodyRecorder{source: body}
+	upload := &bodyRecorder{source: body, kept: c.store.Record()}
 	c.uploads.Store(f.Id, upload)
 	return upload
 }
@@ -69,17 +85,23 @@ func (c *capture) StreamResponseModifier(f *proxy.Flow, body io.Reader) io.Reade
 	if !f.Stream {
 		return body // Response has already stored this flow
 	}
-	download := &bodyRecorder{source: body}
+	download := &bodyRecorder{source: body, kept: c.store.Record()}
 	go func() {
 		// Wait for the flow, not for the end of the body: if the client
 		// disconnects, nobody reads the body to its end.
 		<-f.Done()
 		s := newSession(f)
-		s.ResponseBody, s.ResponseSize = download.recorded()
+		download.finish(&s, false)
 		s.Error = download.failure()
 		c.add(f, s)
 	}()
 	return download
+}
+
+func (c *capture) SSEMessage(f *proxy.Flow) {
+	// The addon already records the response bytes. Release the library's
+	// extra copy of each parsed event while the stream is still open.
+	f.SSE.Events = nil
 }
 
 // AccessProxyServer answers requests sent to the proxy as if it were a website.
@@ -90,7 +112,10 @@ func (c *capture) AccessProxyServer(_ *http.Request, w http.ResponseWriter) {
 // add puts the session into the store, with its streamed upload if it had one.
 func (c *capture) add(f *proxy.Flow, s store.Session) {
 	if upload, ok := c.uploads.LoadAndDelete(f.Id); ok {
-		s.RequestBody, s.RequestSize = upload.(*bodyRecorder).recorded()
+		upload.(*bodyRecorder).finish(&s, true)
+	}
+	if at, found := c.headersAt.LoadAndDelete(f.Id); found {
+		s.Receive = max(0, s.Start.Add(s.Duration).Sub(at.(time.Time)))
 	}
 	c.store.Add(s)
 }
@@ -109,6 +134,10 @@ func newSession(f *proxy.Flow) store.Session {
 		RequestSize:   int64(len(f.Request.Body)),
 		Decrypted:     f.ConnContext.ClientConn.Tls,
 	}
+	s.Connection = f.ConnContext.ClientConn.Id.String()
+	if upstream := f.ConnContext.ServerConn; upstream != nil && upstream.Conn != nil {
+		s.ServerIP, _, _ = net.SplitHostPort(upstream.Conn.RemoteAddr().String())
+	}
 	if f.Response != nil { // nil if the server never answered
 		s.Status = f.Response.StatusCode
 		s.ResponseHeader = f.Response.Header.Clone()
@@ -118,17 +147,17 @@ func newSession(f *proxy.Flow) store.Session {
 	return s
 }
 
-// bodyRecorder passes a body through unchanged and remembers its first
-// maxBuffered bytes and its full size.
+// bodyRecorder passes a body through unchanged and records the bytes read.
 type bodyRecorder struct {
 	source io.Reader
 
 	// The HTTP client may still be sending the request body when the response
 	// is already here, so reading and recording can happen at the same time.
-	mu   sync.Mutex
-	kept []byte
-	size int64
-	err  error // what ended the body: io.EOF if it is complete
+	mu       sync.Mutex
+	kept     *store.Recording
+	finished bool
+	size     int64
+	err      error // what ended the body: io.EOF if it is complete
 }
 
 func (r *bodyRecorder) Read(p []byte) (int, error) {
@@ -137,18 +166,24 @@ func (r *bodyRecorder) Read(p []byte) (int, error) {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	room := maxBuffered - len(r.kept)
-	r.kept = append(r.kept, p[:min(n, room)]...)
-	r.size += int64(n)
-	r.err = cmp.Or(r.err, err)
+	if !r.finished {
+		r.kept.Write(p[:n])
+		r.size += int64(n)
+		r.err = cmp.Or(r.err, err)
+	}
 	return n, err
 }
 
-func (r *bodyRecorder) recorded() (kept []byte, size int64) {
+func (r *bodyRecorder) finish(s *store.Session, request bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	// The copy keeps the session unchanged if an upload is still going on.
-	return append([]byte(nil), r.kept...), r.size
+	r.finished = true // the transport can still be reading a rejected upload
+	r.kept.Finish(s, request)
+	if request {
+		s.RequestSize = r.size
+	} else {
+		s.ResponseSize = r.size
+	}
 }
 
 // failure says why the body is incomplete, or returns "" if it is complete.

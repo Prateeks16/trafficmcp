@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -103,6 +105,17 @@ func TestNoSecretInAnyAnswer(t *testing.T) {
 
 	check("list_requests", nil)
 	check("changes_since", nil)
+	path := filepath.Join(t.TempDir(), "masked.har")
+	check("export_har", args{"path": path})
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for place, secret := range secretValues {
+		if strings.Contains(string(data), secret) {
+			t.Errorf("export_har left the secret in %s", place)
+		}
+	}
 	for id := uint64(1); id <= st.LastID(); id++ {
 		check("get_request", args{"id": id})
 		check("export_curl", args{"id": id})

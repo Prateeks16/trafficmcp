@@ -93,14 +93,13 @@ func (t *tools) searchSession(s store.Session, pattern *regexp.Regexp) (string, 
 func (t *tools) searchBody(s store.Session, part string, pattern *regexp.Regexp) (string, bool) {
 	// Masking is much slower than searching. So first look whether the text
 	// occurs in the body at all, which it mostly does not.
-	raw, header := s.ResponseBody, s.ResponseHeader
-	if part == partRequest {
-		raw, header = s.RequestBody, s.RequestHeader
-	}
-	if !pattern.MatchString(body.Decode(raw, header).Text) {
+	request := part == partRequest
+	raw, err := s.ReadBody(request, -1)
+	decoded := body.Decode(raw, s.BodyHeaders(request))
+	if err != nil || !pattern.MatchString(decoded.Text) {
 		return "", false
 	}
-	return snippet(part+" body", t.readBody(s, part).Text, pattern)
+	return snippet(part+" body", t.redactor.Body(decoded.Text, decoded.MediaType), pattern)
 }
 
 func snippet(place, text string, pattern *regexp.Regexp) (string, bool) {

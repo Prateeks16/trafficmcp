@@ -23,6 +23,8 @@
 //	                                               part is request or response
 //	GET /api/sessions/{id}/curl                    a curl command that repeats it
 //	GET /api/stream?filter=F&since=N               new rows, as they arrive
+//	GET /api/har?filter=F&unmask=1                  export HAR (masked by default)
+//	POST /api/har                                  import a HAR request body
 package api
 
 import (
@@ -32,6 +34,7 @@ import (
 	"time"
 
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
+	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 	"github.com/Prateeks16/trafficmcp/web"
@@ -39,14 +42,21 @@ import (
 
 // NewServer returns the server for the API and the web UI of this store. It
 // passes requests for /mcp on to mcpHandler.
-func NewServer(st *store.Store, mcpHandler http.Handler) *http.Server {
+func NewServer(st *store.Store, mcpHandler http.Handler, mask *redact.Redactor) *http.Server {
 	return &http.Server{
-		Handler:           newHandler(st, mcpHandler),
+		Handler:           newHandlerWithMask(st, mcpHandler, mask),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 }
 
 func newHandler(st *store.Store, mcpHandler http.Handler) http.Handler {
+	return newHandlerWithMask(st, mcpHandler, redact.New(nil))
+}
+
+func newHandlerWithMask(st *store.Store, mcpHandler http.Handler, mask *redact.Redactor) http.Handler {
+	if mask == nil {
+		mask = redact.New(nil)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/changes", func(w http.ResponseWriter, r *http.Request) {
 		serveChanges(w, r, st)
@@ -55,6 +65,7 @@ func newHandler(st *store.Store, mcpHandler http.Handler) http.Handler {
 		serveRequest(w, r, st)
 	})
 	newUI(st).register(mux)
+	registerHAR(mux, st, mask)
 	mux.Handle("/mcp", mcpHandler)
 	mux.Handle("/", web.Handler())
 	return protectBrowser(requireLocal(mux))

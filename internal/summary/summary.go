@@ -44,8 +44,14 @@ func Line(s store.Session) string {
 		column(shorten(withoutScheme(s.URL))),
 		Size(s.ResponseSize),
 		duration(s.Duration),
-		column(Type(s.ResponseHeader.Get("Content-Type"))),
+		column(SessionType(s)),
 	)
+	if s.TunnelReason != "" {
+		line += fmt.Sprintf(" up=%s reason=%s", Size(s.RequestSize), column(s.TunnelReason))
+		if s.Imported {
+			line += " imported"
+		}
+	}
 	if s.Error != "" {
 		// %q also escapes newlines, which keeps the summary on one line.
 		line += fmt.Sprintf(" error=%q", shorten(s.Error))
@@ -109,6 +115,17 @@ func duration(d time.Duration) string {
 		return fmt.Sprintf("%dms", d.Milliseconds())
 	}
 	return fmt.Sprintf("%.1fs", d.Seconds())
+}
+
+// SessionType names the origin or kind of an exchange in the table.
+func SessionType(s store.Session) string {
+	if s.TunnelReason != "" {
+		return "tunnel"
+	}
+	if s.Imported {
+		return "imported"
+	}
+	return Type(s.ResponseHeader.Get("Content-Type"))
 }
 
 // Type shortens a Content-Type header to one word:

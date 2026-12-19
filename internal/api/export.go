@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -34,16 +35,19 @@ func (u *ui) serveRawBody(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data, header := s.RequestBody, s.RequestHeader
-	if part == "response" {
-		data, header = s.ResponseBody, s.ResponseHeader
+	body, size, err := s.OpenBody(part == "request")
+	if err != nil {
+		http.Error(w, "captured body is no longer available", http.StatusNotFound)
+		return
 	}
+	defer body.Close()
+	header := s.BodyHeaders(part == "request")
 	// Never send the original type. A captured page would otherwise open as a
 	// page of ours, and its scripts could read everything else.
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fileName(s.ID, part, header)))
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.Write(data)
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	io.Copy(w, body)
 }
 
 var simpleWord = regexp.MustCompile(`^[a-z0-9]{1,8}$`)
@@ -96,11 +100,15 @@ func curlCommand(s store.Session, apiURL string) (string, error) {
 		return curl.Join(words), nil
 	}
 
-	encodings := s.RequestHeader.Values("Content-Encoding")
-	if len(encodings) == 0 && fitsInCommand(s.RequestBody) {
+	encodings := s.BodyHeaders(true).Values("Content-Encoding")
+	data, err := s.ReadBody(true, maxInlineBody+1)
+	if err != nil {
+		return "", err
+	}
+	if len(encodings) == 0 && fitsInCommand(data) && (s.RequestDecoded || int64(len(data)) >= s.RequestSize) {
 		// Not --data-binary here: with that, a body that starts with "@" would
 		// make curl send a file of the user instead.
-		words = append(words, "--data-raw "+shell.Quote(string(s.RequestBody)))
+		words = append(words, "--data-raw "+shell.Quote(string(data)))
 		return curl.Join(words), nil
 	}
 	for _, encoding := range encodings {

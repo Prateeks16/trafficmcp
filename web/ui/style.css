@@ -90,6 +90,11 @@ button[aria-pressed="true"] { border-color: var(--accent); background: var(--sel
   background: var(--surface);
 }
 .toolbar h1 { margin: 0; font-size: 14px; }
+#har-message { margin: 0; padding: 4px 12px; }
+@media (max-width: 640px) {
+  .toolbar { flex-wrap: wrap; }
+  .toolbar .filter { flex: 1 0 100%; order: 1; }
+}
 .filter { flex: 1; min-width: 0; }
 .filter input {
   width: 100%;

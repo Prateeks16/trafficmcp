@@ -117,16 +117,21 @@ func (t *tools) register(server *mcp.Server) {
 	add(server, "export_curl",
 		"Returns a curl command that repeats a captured request, for a POSIX shell such as bash. Usually under 1,000 characters. Masked secrets are listed, to be filled in by the user.",
 		t.exportCurl)
+	addTool(server, "export_har", "Writes a masked HAR file and returns its path and entry count. "+filterHelp, false, t.exportHAR)
 }
 
 // add registers a tool. The type of its arguments, In, is a struct, and the SDK
 // turns it into the JSON schema that tells the agent what to pass.
 func add[In any](server *mcp.Server, name, description string, run func(context.Context, In) (string, error)) {
-	closedWorld := false // the tools read the store, and nothing on the internet
+	addTool(server, name, description, true, run)
+}
+
+func addTool[In any](server *mcp.Server, name, description string, readOnly bool, run func(context.Context, In) (string, error)) {
+	closedWorld := false // the tools do not contact the internet
 	tool := &mcp.Tool{
 		Name:        name,
 		Description: description,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, OpenWorldHint: &closedWorld},
 	}
 	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		text, err := run(ctx, in)

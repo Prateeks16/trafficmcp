@@ -39,6 +39,7 @@ func phoneCommand(ctx context.Context, args []string) error {
 	s := settings{api: defaultAPI}
 	flags := flag.NewFlagSet("phone", flag.ExitOnError)
 	phone.register(flags)
+	s.registerCapture(flags)
 	flags.StringVar(&s.listen, "listen", defaultListen, "`address` of the proxy on 127.0.0.1")
 	flags.BoolVar(&phone.keep, "keep", false, "keep the Android proxy and reverse rule when exiting normally")
 	parse(flags, args)

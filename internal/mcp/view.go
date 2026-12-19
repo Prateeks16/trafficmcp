@@ -68,13 +68,19 @@ type bodyView struct {
 
 // readBody decodes and masks one of the two bodies of a session.
 func (t *tools) readBody(s store.Session, part string) bodyView {
-	raw, header, size := s.ResponseBody, s.ResponseHeader, s.ResponseSize
-	if part == partRequest {
-		raw, header, size = s.RequestBody, s.RequestHeader, s.RequestSize
+	request := part == partRequest
+	size, decoded := s.ResponseSize, s.ResponseDecoded
+	if request {
+		size, decoded = s.RequestSize, s.RequestDecoded
 	}
+	raw, err := s.ReadBody(request, -1)
+	if err != nil {
+		return bodyView{missing: " (captured body expired)"}
+	}
+	header := s.BodyHeaders(request)
 	view := bodyView{Body: body.Decode(raw, header)}
 	view.Text = t.redactor.Body(view.Text, view.MediaType)
-	if int64(len(raw)) < size {
+	if !decoded && int64(len(raw)) < size {
 		view.missing = fmt.Sprintf(" (only the first %s of %s were captured)", summary.Size(int64(len(raw))), summary.Size(size))
 	}
 	return view
