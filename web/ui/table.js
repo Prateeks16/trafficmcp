@@ -3,9 +3,10 @@
 // a few above and below. An empty box as high as all rows together gives the
 // scroll bar its right size, and each row is placed inside of it by its number.
 
-import { element, formatDuration, formatSize, statusClass, statusText } from './dom.js';
+import { element, formatDuration, formatSize, methodClass, statusClass, statusText } from './dom.js';
 
 const rowHeight = 24; // in pixels, the same as --row-height in style.css
+const headHeight = 28; // the row of column names, the same as --head-height in style.css
 const margin = 10; // extra rows above and below, so that fast scrolling shows no gaps
 
 export class Table {
@@ -25,7 +26,6 @@ export class Table {
 
     scroller.addEventListener('scroll', () => {
       this.following = this.isAtBottom();
-      scroller.classList.toggle('scrolled', scroller.scrollTop > 0); // the header fades only then
       this.planRender();
     });
     new ResizeObserver(() => this.planRender()).observe(scroller);
@@ -66,13 +66,17 @@ export class Table {
     this.onSelect(id);
   }
 
-  // reveal scrolls to a row and selects it, if the filter lets it in.
-  reveal(id) {
-    const index = this.rows.findIndex((row) => row.id === id);
-    if (index < 0) return;
-    this.following = false;
-    this.scrollTo(index);
-    this.select(id);
+  // selectNewest selects the last row, if there is one.
+  selectNewest() {
+    const row = this.rows.at(-1);
+    if (row) this.select(row.id);
+  }
+
+  // showSelected scrolls the selected row back into view, after the table has
+  // become smaller.
+  showSelected() {
+    const index = this.indexOfSelected();
+    if (index >= 0) this.scrollTo(index);
   }
 
   clearSelection() {
@@ -97,7 +101,7 @@ export class Table {
 
   // visibleHeight leaves out the column names, which always stay on top.
   visibleHeight() {
-    return this.scroller.clientHeight - rowHeight;
+    return this.scroller.clientHeight - headHeight;
   }
 
   isAtBottom() {
@@ -175,7 +179,7 @@ export class Table {
     const top = this.scroller.scrollTop;
     const first = Math.min(Math.floor(top / rowHeight), this.rows.length - 1);
     const last = Math.min(Math.ceil((top + this.visibleHeight()) / rowHeight), this.rows.length) - 1;
-    this.onView({ first: this.rows[first], last: this.rows[Math.max(last, first)], count: this.rows.length });
+    this.onView({ first: this.rows[first], last: this.rows[Math.max(last, first)] });
   }
 
   // describe tells screen readers what the page leaves out.
@@ -205,7 +209,7 @@ function rowElement(row) {
   const cells = [
     element('span', 'number dim', row.id),
     element('span', statusClass(row), statusText(row)),
-    element('span', '', row.method),
+    element('span', `method ${methodClass(row.method)}`, row.method),
     element('span', '', row.host),
     path,
     element('span', 'dim', row.type || '-'),

@@ -5,7 +5,8 @@
 // Everything is worked out in the page, from the rows that the table already
 // holds, so it needs nothing more from the server.
 
-import { element, formatDuration } from './dom.js';
+import { element, formatDuration, methodClass } from './dom.js';
+import { endpoint, pathOnly } from './scope.js';
 
 const slices = 60; // columns of the timeline
 const laneSlices = 30; // cells in the activity lane of a host
@@ -14,7 +15,7 @@ const shownHosts = 12;
 
 export class Overview {
   // onOpenGroup gets a problem group, to show its requests in the log.
-  // onPickHost gets a host name, to narrow the filter to it.
+  // onPickHost gets a host, to narrow the page to it.
   constructor({ onOpenGroup, onPickHost }) {
     const byID = (id) => document.getElementById(id);
     this.parts = {
@@ -119,13 +120,13 @@ export class Overview {
     this.parts.problems.replaceChildren(...shown.map((group) => {
       const button = element('button', 'problem', [
         element('span', group.failed ? 'status-failed' : `status-${Math.floor(group.status / 100)}xx`, group.label),
-        element('span', '', group.method),
+        element('span', `method ${methodClass(group.method)}`, group.method),
         element('span', 'endpoint', [group.host, element('span', 'dim', group.path)]),
         element('span', 'number', String(group.count)),
         element('span', 'number dim', ago(group.last, now)),
       ]);
       button.type = 'button';
-      button.title = `Show these ${group.count} requests in the log, newest first selected`;
+      button.title = `Show these ${group.count} requests in the log, with the newest one open`;
       button.setAttribute('aria-label',
         `${group.label} ${group.method} ${group.host}${group.path}, ${group.count} times, last ${ago(group.last, now)} ago`);
       button.addEventListener('click', () => this.onOpenGroup(group));
@@ -216,10 +217,10 @@ export class Overview {
         lane,
       ]);
       button.type = 'button';
-      button.title = `Narrow the filter to host:${hostName(host.name)}`;
+      button.title = `Show only ${host.name}`;
       button.setAttribute('aria-label',
         `${host.name}: ${host.count} requests, ${wrong} went wrong, p50 ${time(host.p50)}, last ${ago(host.last, now)} ago`);
-      button.addEventListener('click', () => this.onPickHost(hostName(host.name)));
+      button.addEventListener('click', () => this.onPickHost(host.name));
       return element('li', '', [button]);
     }));
     this.moreButton(this.parts.hostsMore, hosts.length, shownHosts, this.allHosts, 'hosts');
@@ -361,33 +362,6 @@ function bar(kind, count, peak) {
   const part = element('span', `bar ${kind}`);
   part.style.setProperty('--h', String(count / peak));
   return part;
-}
-
-// endpoint is a path without its query, with IDs replaced by ":id", so that
-// /users/41 and /users/42 count as one endpoint.
-function endpoint(path) {
-  return pathOnly(path).split('/').map((part) =>
-    /^\d+$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[0-9a-f]{16,}$/i.test(part) ? ':id' : part,
-  ).join('/');
-}
-
-function pathOnly(path) {
-  return path.replace(/[?#].*$/, '');
-}
-
-// hostName drops the port, because the filter compares names only.
-export function hostName(host) {
-  if (host.startsWith('[')) return host.slice(1, host.indexOf(']'));
-  return host.replace(/:\d+$/, '');
-}
-
-// groupFilter is the filter that shows the requests of a problem group.
-export function groupFilter(group) {
-  const terms = [`host:${hostName(group.host)}`, `method:${group.method}`];
-  terms.push(group.failed ? 'error' : `status:${group.status}`);
-  const literal = group.path.split('/:id')[0];
-  if (literal && literal !== '/' && !/\s/.test(literal)) terms.push(literal);
-  return terms.join(' ');
 }
 
 function percentile(sorted, p) {

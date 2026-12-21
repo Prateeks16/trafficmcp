@@ -37,19 +37,47 @@ export function parseJSON(text) {
   }
 }
 
+// jsonTree shows a value as formatted JSON. Each line has the number that it has
+// when everything is open, so closing something does not change the others.
 export function jsonTree(value) {
-  return element('div', 'json', [node([], value, 0)]);
+  const sizes = new Map(); // how many lines each object and array takes
+  const lines = countLines(value, sizes);
+  const tree = element('div', 'json', [node([], value, 0, 1, sizes)]);
+  tree.style.setProperty('--digits', String(lines).length);
+  return tree;
 }
 
-// node shows one value. label is what stands in front of it, such as its key.
-function node(label, value, depth) {
-  if (value === null || typeof value !== 'object' || value instanceof ExactNumber) {
-    return element('div', 'json-leaf', [...label, leaf(value)]);
-  }
+// isBranch tells objects and arrays with content from everything that fits on
+// one line.
+function isBranch(value) {
+  return value !== null && typeof value === 'object' && !(value instanceof ExactNumber) &&
+    Object.keys(value).length > 0;
+}
+
+function countLines(value, sizes) {
+  if (!isBranch(value)) return 1;
+  let lines = 2; // the two brackets
+  for (const child of Object.values(value)) lines += countLines(child, sizes);
+  sizes.set(value, lines);
+  return lines;
+}
+
+function numbered(made, line) {
+  made.dataset.line = line;
+  return made;
+}
+
+// node shows one value. label is what stands in front of it, such as its key,
+// and line the number of its first line.
+function node(label, value, depth, line, sizes) {
+  if (!isBranch(value)) return numbered(element('div', 'json-leaf', [...label, leaf(value)]), line);
 
   const isArray = Array.isArray(value);
   const entries = isArray ? value : Object.entries(value);
-  const summary = element('summary', '', [...label, preview(entries.length, isArray)]);
+  const [opening, closing] = isArray ? ['[', ']'] : ['{', '}'];
+  const summary = numbered(element('summary', '', [
+    ...label, opening, element('span', 'json-preview', ` ${countOf(entries.length, isArray)} ${closing}`),
+  ]), line);
   const details = element('details', '', [summary]);
 
   // Make the children only when someone looks at them.
@@ -58,8 +86,8 @@ function node(label, value, depth) {
     if (filled) return;
     filled = true;
     const children = element('div', 'json-children');
-    addPage(children, entries, isArray, 0, depth + 1);
-    details.append(children);
+    addPage(children, entries, isArray, 0, depth + 1, line + 1, sizes);
+    details.append(children, numbered(element('div', 'json-end', closing), line + sizes.get(value) - 1));
   };
   details.addEventListener('toggle', () => details.open && fill());
   if (depth === 0 || (entries.length <= openLimit && depth < openDepth)) {
@@ -70,14 +98,16 @@ function node(label, value, depth) {
 }
 
 // addPage adds the entries from start on, and a button if there are even more.
-function addPage(children, entries, isArray, start, depth) {
+function addPage(children, entries, isArray, start, depth, line, sizes) {
   const end = Math.min(start + pageSize, entries.length);
   for (let i = start; i < end; i++) {
     const [key, value] = isArray ? [i, entries[i]] : entries[i];
-    const name = isArray
-      ? element('span', 'json-index', key)
-      : element('span', 'json-key', JSON.stringify(key));
-    children.append(node([name, ': '], value, depth));
+    // The place in an array is not part of the JSON, only a help to find it.
+    const label = isArray
+      ? [element('span', 'json-index', key)]
+      : [element('span', 'json-key', JSON.stringify(key)), ': '];
+    children.append(node(label, value, depth, line, sizes));
+    line += sizes.get(value) ?? 1;
   }
   if (end === entries.length) return;
 
@@ -86,21 +116,20 @@ function addPage(children, entries, isArray, start, depth) {
   more.type = 'button';
   more.addEventListener('click', () => {
     more.remove();
-    addPage(children, entries, isArray, end, depth);
+    addPage(children, entries, isArray, end, depth, line, sizes);
   });
   children.append(more);
 }
 
-function preview(count, isArray) {
-  const text = isArray
-    ? `[${count} ${count === 1 ? 'item' : 'items'}]`
-    : `{${count} ${count === 1 ? 'key' : 'keys'}}`;
-  return element('span', 'json-preview', text);
+// countOf is what a closed object or array says about its content.
+function countOf(count, isArray) {
+  return `${count} ${isArray ? 'item' : 'key'}${count === 1 ? '' : 's'}`;
 }
 
 function leaf(value) {
   if (value instanceof ExactNumber) return element('span', 'json-number', value.source);
   if (value === null) return element('span', 'json-null', 'null');
+  if (typeof value === 'object') return element('span', 'json-null', Array.isArray(value) ? '[]' : '{}');
   // stringify adds the quotes, and shows a line break in a string as \n.
   return element('span', `json-${typeof value}`, JSON.stringify(value));
 }

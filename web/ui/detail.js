@@ -1,34 +1,40 @@
-// The pane that shows everything about the selected request.
+// The pane that shows everything about the selected request: the request on the
+// left and its response on the right, both in view at once.
 
 import { loadCurl, loadDetail } from './api.js';
 import { bodyView } from './body.js';
-import { element, formatDuration, formatSize, statusClass, statusText } from './dom.js';
+import { element, formatDuration, formatSize, methodClass, statusClass, statusPhrase, statusText } from './dom.js';
 
 export class Detail {
   constructor(pane, onClose) {
     this.pane = pane;
     this.title = pane.querySelector('#detail-title');
+    this.badges = pane.querySelector('#badges');
     this.message = pane.querySelector('#copy-message');
-    this.panel = pane.querySelector('#panel');
-    this.tabs = [...pane.querySelectorAll('[role=tab]')];
     this.copyButton = pane.querySelector('#copy-curl');
-    this.tab = 'headers'; // stays the same when another request is selected
     this.id = null;
     this.data = null; // what the server says about it, or null while loading
     this.loading = null; // stops the request that is under way
 
-    for (const tab of this.tabs) {
-      tab.addEventListener('click', () => this.openTab(tab.dataset.tab));
-      tab.addEventListener('keydown', (event) => this.moveTab(event));
-    }
+    this.request = new Side(pane.querySelector('#request-side'), 'headers', {
+      body: (data) => bodyView(this.id, 'request', data.request.body),
+      headers: (data) => headersView(data.request.headers),
+      query: (data) => queryView(data.url),
+    });
+    this.response = new Side(pane.querySelector('#response-side'), 'body', {
+      body: (data) => data.response ? bodyView(this.id, 'response', data.response.body) : [noAnswer()],
+      headers: (data) => data.response ? headersView(data.response.headers) : [noAnswer()],
+      timing: timingView,
+    });
+
     this.copyButton.addEventListener('click', () => this.copyCurl());
     pane.querySelector('#close-detail').addEventListener('click', () => {
       this.hide();
       onClose();
     });
-    this.markTab();
   }
 
+  // show returns true if the pane was closed before and is open now.
   async show(id) {
     this.stopLeaving();
     // Holding an arrow key down selects many rows. Only the last one counts.
@@ -41,22 +47,49 @@ export class Detail {
     try {
       const data = await loadDetail(id, signal);
       this.data = data;
-      this.copyButton.hidden = Boolean(data.tunnel_reason);
-      this.title.replaceChildren(
-        element('span', statusClass(data), statusText(data)),
-        ` ${data.method} ${data.url}`,
-      );
       this.render();
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       this.title.textContent = `Request ${id}`;
-      this.panel.replaceChildren(element('p', 'note warning', error.message));
+      this.title.title = '';
+      this.badges.replaceChildren();
+      this.copyButton.hidden = true;
+      this.request.showNote(element('p', 'note warning', error.message));
+      this.response.showNote();
     }
+    const opened = this.pane.hidden;
     this.pane.hidden = false;
+    return opened;
   }
 
-  // hide sends the pane back the way it came: to the right, or down when it
-  // sits below the list. Selecting a row on the way out stops it.
+  render() {
+    const { data } = this;
+    const tunnel = Boolean(data.tunnel_reason);
+    this.copyButton.hidden = tunnel;
+    this.title.title = `${data.method} ${data.url}`;
+    this.title.replaceChildren(
+      element('span', `method ${methodClass(data.method)}`, data.method), ` ${data.url}`,
+    );
+    const phrase = data.failed ? '' : statusPhrase(data.status);
+    this.badges.replaceChildren(
+      tunnel
+        ? element('span', 'badge', 'tunnel')
+        : element('span', `badge ${statusClass(data)}`, [element('strong', '', statusText(data)), phrase && ` ${phrase}`]),
+      badge(formatDuration(data.duration_ms), 'Time from the request to the end of the response'),
+      badge(formatSize(data.response_size), tunnel ? 'Bytes from the server' : 'Size of the response body'),
+    );
+    if (tunnel) {
+      this.request.showNote(...timingView(data));
+      this.response.showNote(element('p', 'note',
+        'trafficmcp passed this connection on without decrypting it, so there is no request or response to show.'));
+      return;
+    }
+    this.request.show(data, { headers: data.request.headers.length, query: queryOf(data.url).length });
+    this.response.show(data, { headers: data.response?.headers.length ?? 0 });
+  }
+
+  // hide sends the pane down, back the way it came. Selecting a row on the way
+  // out stops it.
   hide() {
     this.loading?.abort();
     this.id = null;
@@ -66,10 +99,9 @@ export class Detail {
       this.pane.hidden = true;
       return;
     }
-    const away = matchMedia('(max-width: 900px)').matches ? 'translateY(10px)' : 'translateX(10px)';
     this.leaving = this.pane.animate(
-      [{}, { opacity: 0, transform: `${away} scale(0.985)`, filter: 'blur(6px)' }],
-      { duration: 200, easing: 'cubic-bezier(0.7, 0, 0.8, 0.1)' }, // the arrival's curve, mirrored
+      [{}, { opacity: 0, transform: 'translateY(12px)' }],
+      { duration: 140, easing: 'cubic-bezier(0.7, 0, 0.8, 0.1)' }, // the arrival's curve, mirrored
     );
     this.leaving.onfinish = () => {
       this.leaving = null;
@@ -87,49 +119,7 @@ export class Detail {
   }
 
   focus() {
-    this.panel.focus();
-  }
-
-  openTab(name) {
-    this.tab = name;
-    this.markTab();
-    this.render();
-  }
-
-  // moveTab goes to the next tab with the arrow keys, as usual for tabs.
-  moveTab(event) {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!step) return;
-    const next = (this.tabs.indexOf(event.target) + step) % this.tabs.length;
-    const tab = this.tabs.at(next); // at(-1) is the last one
-    this.openTab(tab.dataset.tab);
-    tab.focus();
-  }
-
-  markTab() {
-    for (const tab of this.tabs) {
-      const open = tab.dataset.tab === this.tab;
-      tab.setAttribute('aria-selected', open);
-      tab.tabIndex = open ? 0 : -1; // the Tab key stops only at the open one
-    }
-  }
-
-  render() {
-    if (!this.data) return;
-    if (this.data.tunnel_reason) {
-      this.panel.replaceChildren(...timingView(this.data));
-      this.panel.dataset.part = 'timing';
-      return;
-    }
-    const views = {
-      headers: () => headersView(this.data),
-      request: () => bodyView(this.id, 'request', this.data.request.body),
-      response: () => responseView(this.id, this.data),
-      timing: () => timingView(this.data),
-    };
-    this.panel.replaceChildren(...views[this.tab]());
-    this.panel.dataset.part = this.tab; // gives the headings their section numbers
-    this.panel.scrollTop = 0;
+    this.response.panel.focus();
   }
 
   async copyCurl() {
@@ -148,33 +138,106 @@ export class Detail {
     }
   }
 
-  // say shows a message below the buttons, or hides it if the text is empty.
+  // say shows a message below the address, or hides it if the text is empty.
   say(text) {
     this.message.textContent = text;
     this.message.hidden = text === '';
   }
 }
 
-const noAnswer = 'The server never answered.';
+// Side is one half of the pane, with its own tabs. The open tab stays the same
+// when another request is selected.
+class Side {
+  constructor(root, tab, views) {
+    this.panel = root.querySelector('[role=tabpanel]');
+    this.list = root.querySelector('[role=tablist]');
+    this.tabs = [...root.querySelectorAll('[role=tab]')];
+    this.tab = tab;
+    this.views = views;
+    this.data = null;
+    for (const each of this.tabs) {
+      each.addEventListener('click', () => this.open(each.dataset.tab));
+      each.addEventListener('keydown', (event) => this.move(event));
+    }
+    this.markTab();
+  }
 
-function headersView(data) {
+  // show fills the panel. counts are the numbers to write next to tab names.
+  show(data, counts) {
+    this.data = data;
+    this.list.hidden = false;
+    for (const each of this.tabs) {
+      const count = each.querySelector('.tab-count');
+      if (count) count.textContent = counts[each.dataset.tab] || '';
+    }
+    this.render();
+  }
+
+  // showNote fills the panel with something else, without tabs.
+  showNote(...content) {
+    this.data = null;
+    this.list.hidden = true;
+    this.panel.replaceChildren(...content);
+  }
+
+  open(tab) {
+    this.tab = tab;
+    this.markTab();
+    this.render();
+  }
+
+  // move goes to the next tab with the arrow keys, as usual for tabs.
+  move(event) {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    const next = (this.tabs.indexOf(event.currentTarget) + step) % this.tabs.length;
+    const tab = this.tabs.at(next); // at(-1) is the last one
+    this.open(tab.dataset.tab);
+    tab.focus();
+  }
+
+  markTab() {
+    for (const each of this.tabs) {
+      const open = each.dataset.tab === this.tab;
+      each.setAttribute('aria-selected', open);
+      each.tabIndex = open ? 0 : -1; // the Tab key stops only at the open one
+    }
+  }
+
+  render() {
+    if (!this.data) return;
+    this.panel.replaceChildren(...this.views[this.tab](this.data));
+    this.panel.scrollTop = 0;
+  }
+}
+
+function badge(text, title) {
+  const made = element('span', 'badge', text);
+  made.title = title;
+  return made;
+}
+
+function noAnswer() {
+  return element('p', 'note', 'The server never answered.');
+}
+
+function headersView(headers) {
+  if (headers.length === 0) return [element('p', 'note', 'No headers.')];
   return [
-    element('h2', '', 'Request'),
-    headerList(data.request.headers),
-    element('h2', '', 'Response'),
-    data.response ? headerList(data.response.headers) : element('p', 'note', noAnswer),
-    element('p', 'note', 'Header fields are sorted by name. The order they were sent in is not known.'),
+    pairs(headers.map(({ name, value }) => [name, value])),
+    element('p', 'note', 'Sorted by name. The order they were sent in is not known.'),
   ];
 }
 
-function headerList(headers) {
-  if (headers.length === 0) return element('p', 'note', 'No headers.');
-  return pairs(headers.map(({ name, value }) => [name, value]));
+function queryView(address) {
+  const query = queryOf(address);
+  return [query.length > 0 ? pairs(query) : element('p', 'note', 'The address has no query.')];
 }
 
-function responseView(id, data) {
-  if (!data.response) return [element('p', 'note', noAnswer)];
-  return bodyView(id, 'response', data.response.body);
+// queryOf returns the names and values after the "?", decoded.
+function queryOf(address) {
+  const start = address.indexOf('?');
+  return start < 0 ? [] : [...new URLSearchParams(address.slice(start).replace(/#.*$/, ''))];
 }
 
 function timingView(data) {

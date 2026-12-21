@@ -26,9 +26,10 @@ Agent-first and free with no caps: an MCP server with short, token-lean answers 
 
 ## Capabilities and Constraints
 
-- Web UI features: live request table, filter box with a small filter language (`host:`, `status:4xx`, `method:`, `type:`, `error`, `-` negation), detail view with headers, request and response bodies (JSON as a tree), timing, copy as curl, HAR export and import, passthrough tunnel rows.
-- Overview view: a one-sentence verdict for a time window (5m default), failures grouped by endpoint that open in the log, a timeline, a status mix, and a host list that narrows the filter.
-- Keyboard: O and L switch between Overview and Log, Up/Down select, Enter opens details, Esc goes back or clears the filter, `/` focuses the filter.
+- Web UI features: live request table, filter box with a small filter language (`host:`, `status:4xx`, `method:`, `type:`, `error`, `-` negation), detail view with the request beside its response (headers, query, bodies with JSON as a numbered tree, timing), copy as curl, HAR export and import, passthrough tunnel rows.
+- Overview view: a one-sentence verdict for a time window (5m default), failures grouped by endpoint that open in the log, a timeline, a status mix, and a host list that narrows the page to one host.
+- Sidebar: every host as a folder of endpoints, with counts and error marks over all captured requests. Picking one adds a scope next to the filter; it does not change the filter text, and it tells ports apart.
+- Keyboard: O and L switch between Overview and Log, S shows or hides the sidebar, Up/Down select, Enter goes to the response, Esc goes back or shows all requests, `/` focuses the filter.
 - The UI shows original values (passwords, tokens); MCP and HAR exports mask them.
 - Stack: plain HTML, CSS and JavaScript in `web/ui`, no build step, embedded into the binary with `go:embed`. Tests in `web/web_test.go` must keep passing.
 - Fully offline: the UI makes no requests outside trafficmcp's own loopback API. No web fonts or CDNs; system fonts or files bundled into the binary.

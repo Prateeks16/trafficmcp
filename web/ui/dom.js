@@ -47,3 +47,32 @@ export function statusText(row) {
   if (!row.failed) return String(row.status);
   return row.status ? `${row.status} failed` : 'failed';
 }
+
+// statusPhrase is the usual name of a status. The server may have sent another
+// one, which the proxy does not keep.
+export function statusPhrase(status) {
+  return phrases[status] ?? '';
+}
+
+const phrases = {
+  101: 'Switching Protocols',
+  200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 206: 'Partial Content',
+  301: 'Moved Permanently', 302: 'Found', 303: 'See Other', 304: 'Not Modified',
+  307: 'Temporary Redirect', 308: 'Permanent Redirect',
+  400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found',
+  405: 'Method Not Allowed', 408: 'Request Timeout', 409: 'Conflict', 410: 'Gone',
+  413: 'Content Too Large', 415: 'Unsupported Media Type', 422: 'Unprocessable Content',
+  429: 'Too Many Requests',
+  500: 'Internal Server Error', 501: 'Not Implemented', 502: 'Bad Gateway',
+  503: 'Service Unavailable', 504: 'Gateway Timeout',
+};
+
+// methodClass returns the CSS class that gives a method its colour.
+export function methodClass(method) {
+  return /^(GET|POST|PUT|PATCH|DELETE)$/.test(method) ? `method-${method.toLowerCase()}` : 'method-other';
+}
+
+// methodShort fits a method into the narrow column of the sidebar.
+export function methodShort(method) {
+  return { DELETE: 'DEL', PATCH: 'PTCH', OPTIONS: 'OPT', CONNECT: 'CONN' }[method] ?? method;
+}

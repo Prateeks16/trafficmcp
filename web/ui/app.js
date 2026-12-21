@@ -1,9 +1,11 @@
-// The start of the UI: it connects the filter box, the table, the detail pane
-// and the stream of new requests.
+// The start of the UI: it connects the sidebar, the filter box, the table, the
+// detail pane and the stream of new requests.
 
 import { exportHAR, importHAR, loadRows, openStream } from './api.js';
 import { Detail } from './detail.js';
-import { Overview, groupFilter } from './overview.js';
+import { Overview } from './overview.js';
+import { inScope, scopeText } from './scope.js';
+import { Sidebar } from './sidebar.js';
 import { Table } from './table.js';
 
 const byID = (id) => document.getElementById(id);
@@ -17,7 +19,10 @@ const filePicker = byID('har-file');
 
 exportButton.addEventListener('click', () => runHAR(exportButton, 'Exporting HAR…', async () => {
   await exportHAR(filterBox.value);
-  return 'HAR export ready.';
+  // The export knows the filter only, so say it when the page shows less.
+  return scope
+    ? `HAR export ready. It has every request that matches the filter, not only ${scopeText(scope)}.`
+    : 'HAR export ready.';
 }));
 importButton.addEventListener('click', () => filePicker.click());
 filePicker.addEventListener('change', () => {
@@ -54,36 +59,97 @@ const detail = new Detail(detailPane, () => {
   table.clearSelection();
   tableBox.focus();
 });
-const table = new Table(tableBox, byID('rows'), (id) => detail.show(id), showSpan);
+const table = new Table(tableBox, byID('rows'), async (id) => {
+  // The pane takes its room from the table, and may cover the row just picked.
+  if (await detail.show(id)) table.showSelected();
+}, showSpan);
 
-// showSpan writes, below the table, which requests are in view: "#120–160 of
-// 1,204".
+// showSpan writes, at the bottom of the page, which requests are in view:
+// "In view: #120 to #160".
 function showSpan(view) {
   const span = byID('span');
   if (!view) {
     span.textContent = '';
     return;
   }
-  const count = view.count.toLocaleString('en');
   span.textContent = view.first === view.last
-    ? `#${view.first.id} of ${count}`
-    : `#${view.first.id}–${view.last.id} of ${count}`;
+    ? `In view: #${view.first.id}`
+    : `In view: #${view.first.id} to #${view.last.id}`;
 }
 
 // The two views: the Overview of what went wrong, and the Log of every request.
 const overview = new Overview({
-  async onOpenGroup(group) {
-    filterBox.value = groupFilter(group);
-    showView('log');
-    await reload();
-    table.reveal(group.newestID);
+  onOpenGroup({ host, method, path, label }) {
+    openInLog({ host, method, path, label });
   },
   onPickHost(host) {
-    const others = filterBox.value.split(/\s+/).filter((term) => term && !/^host:/i.test(term));
-    filterBox.value = [...others, `host:${host}`].join(' ');
-    reload();
+    setScope({ host });
   },
 });
+
+// An endpoint opens in the Log. A host, or all requests, only changes what the
+// open view shows.
+const sidebar = new Sidebar(byID('sidebar'), (picked) => {
+  if (picked?.path === undefined) setScope(picked);
+  else openInLog(picked);
+  if (narrow.matches) showSidebar(false); // it covers the page there
+});
+
+// Narrow windows have no room for the sidebar, so there it lies over the page,
+// and starts closed.
+const narrow = matchMedia('(max-width: 900px)');
+const sidebarButton = byID('toggle-sidebar');
+sidebarButton.addEventListener('click', () => toggleSidebar());
+narrow.addEventListener('change', () => showSidebar(!narrow.matches && wantsSidebar()));
+document.querySelector('.content').addEventListener('pointerdown', () => {
+  if (narrow.matches) showSidebar(false);
+});
+
+function wantsSidebar() {
+  return localStorage.getItem('trafficmcp.sidebar') !== 'closed';
+}
+
+function showSidebar(open) {
+  byID('sidebar').hidden = !open;
+  sidebarButton.setAttribute('aria-expanded', String(open));
+}
+
+function toggleSidebar() {
+  const open = byID('sidebar').hidden;
+  if (!narrow.matches) localStorage.setItem('trafficmcp.sidebar', open ? 'open' : 'closed');
+  showSidebar(open);
+}
+
+// The rows that match the filter, and the scope that narrows them further. The
+// table has the rows that pass both.
+let matching = [];
+let scope = null;
+
+function setScope(next) {
+  scope = next;
+  byID('scope').hidden = scope === null;
+  byID('scope-text').textContent = scope ? scopeText(scope) : '';
+  byID('scope-text').title = scope ? scopeText(scope) : '';
+  sidebar.setScope(scope);
+  showRows();
+}
+byID('scope-clear').addEventListener('click', () => {
+  setScope(null);
+  filterBox.focus();
+});
+
+function openInLog(next) {
+  showView('log');
+  setScope(next);
+  table.selectNewest();
+}
+
+function showRows() {
+  table.replace(matching.filter((row) => inScope(row, scope)));
+  showCount();
+  updateOverview();
+}
+
 const viewTabs = [...document.querySelectorAll('.views [role=tab]')];
 for (const tab of viewTabs) tab.addEventListener('click', () => showView(tab.dataset.view));
 // In a tab list, the arrow keys move between the tabs.
@@ -106,6 +172,7 @@ function showView(view) {
   }
   byID('overview').hidden = view !== 'overview';
   byID('log').hidden = view !== 'log';
+  byID('span').hidden = view !== 'log';
   localStorage.setItem('trafficmcp.view', view);
   if (view === 'overview') {
     overview.start();
@@ -116,7 +183,7 @@ function showView(view) {
 }
 
 function updateOverview() {
-  overview.update(table.rows, total, filterBox.value.trim() !== '');
+  overview.update(table.rows, total, scope !== null || filterBox.value.trim() !== '');
 }
 
 let total = 0; // all requests, whether they match the filter or not
@@ -133,8 +200,13 @@ async function reload() {
   const filter = filterBox.value;
 
   let list;
+  let all;
   try {
     list = await loadRows(filter, signal);
+    // The sidebar counts every request, so it needs the ones that the filter
+    // leaves out too. After the first time, the stream brings them.
+    if (filter.trim() === '') all = list;
+    else if (sidebar.run !== list.run) all = await loadRows('', signal);
   } catch (error) {
     if (signal.aborted) return; // a newer reload has taken over
     if (error.status === 400) {
@@ -148,20 +220,25 @@ async function reload() {
 
   showFilterError('');
   total = list.total;
-  table.replace(list.rows);
-  showCount();
-  updateOverview();
+  matching = list.rows;
+  showRows();
+  if (all) sidebar.reset(all.rows, all.lastID, all.run);
   stream?.close();
   stream = openStream({
     filter,
-    lastID: list.lastID,
+    lastID: Math.min(list.lastID, sidebar.lastID),
     onHello(run) {
       showConnection(true);
       if (run !== list.run) startOver();
     },
     onRow(row) {
+      sidebar.add(row);
+      if (row.id <= list.lastID) return; // sent again for the sidebar only
       total++;
-      if (row.match) table.append(row);
+      if (row.match) {
+        matching.push(row);
+        if (inScope(row, scope)) table.append(row);
+      }
       showCount();
       updateOverview();
     },
@@ -198,7 +275,7 @@ function showCount() {
   byID('count').textContent = `${shown.toLocaleString('en')} of ${total.toLocaleString('en')}`;
   byID('empty').hidden = shown > 0;
   byID('empty-text').textContent = total > 0
-    ? 'No request matches this filter. Press Esc to clear it.'
+    ? `No request ${scope ? `of ${scopeText(scope)} ` : ''}matches this filter. Press Esc to show all requests.`
     : 'Nothing captured yet. Send the traffic of a program through the proxy. ' +
       'Its address is in the terminal where trafficmcp runs; by default it is 127.0.0.1:8888, as in:';
   byID('empty-example').hidden = total > 0;
@@ -206,7 +283,7 @@ function showCount() {
 
 function showConnection(connected) {
   const output = byID('connection');
-  output.textContent = connected ? 'live' : 'not connected, retrying';
+  output.textContent = connected ? 'Live' : 'Not connected, retrying';
   output.className = connected ? 'live' : 'lost';
 }
 
@@ -217,7 +294,8 @@ filterBox.addEventListener('input', () => {
   typingTimer = setTimeout(reload, 150);
 });
 
-function clearFilter() {
+function showAll() {
+  if (scope) setScope(null);
   if (filterBox.value === '') return;
   filterBox.value = '';
   clearTimeout(typingTimer);
@@ -229,26 +307,29 @@ function clearFilter() {
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const inFilter = event.target === filterBox;
+  const inText = event.target instanceof HTMLInputElement;
   const inDetail = detailPane.contains(event.target);
   const inLog = document.body.dataset.view === 'log';
   if (event.target instanceof HTMLButtonElement && !inDetail && event.key === 'Enter') return;
 
-  if (event.key === '/' && !inFilter) {
+  if (event.key === '/' && !inText) {
     filterBox.focus();
     filterBox.select();
   } else if (event.key === 'Escape' && inDetail) {
     tableBox.focus();
   } else if (event.key === 'Escape') {
-    clearFilter();
-  } else if ((event.key === 'o' || event.key === 'l') && !inFilter) {
+    showAll();
+  } else if ((event.key === 'o' || event.key === 'l') && !inText) {
     showView(event.key === 'o' ? 'overview' : 'log');
+  } else if (event.key === 's' && !inText) {
+    toggleSidebar();
   } else if (event.key === 'Enter' && inFilter && inLog) {
     tableBox.focus();
-  } else if (event.key === 'Enter' && inLog && !inFilter && !inDetail && detail.isOpen()) {
+  } else if (event.key === 'Enter' && inLog && !inText && !inDetail && detail.isOpen()) {
     detail.focus();
-  } else if (event.key === 'ArrowDown' && inLog && !inFilter && !inDetail) {
+  } else if (event.key === 'ArrowDown' && inLog && !inText && !inDetail) {
     table.move(1);
-  } else if (event.key === 'ArrowUp' && inLog && !inFilter && !inDetail) {
+  } else if (event.key === 'ArrowUp' && inLog && !inText && !inDetail) {
     table.move(-1);
   } else {
     return; // not our key, so let the browser handle it
@@ -256,5 +337,6 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 
+showSidebar(!narrow.matches && wantsSidebar());
 showView(localStorage.getItem('trafficmcp.view') === 'log' ? 'log' : 'overview');
 reload();

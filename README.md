@@ -149,13 +149,15 @@ With `-keep`, a normal exit leaves the proxy setting and reverse rule on the dev
 
 ## Web UI
 
-`trafficmcp start` serves a page at `http://127.0.0.1:8889/`. It has two views.
+`trafficmcp start` serves a page at `http://127.0.0.1:8889/`. It has a sidebar and two views.
 
-**Overview** answers "is anything broken?" for the last 5 minutes (or 15 minutes, an hour, or everything). One sentence counts the requests and what went wrong. Under it, failures are grouped by endpoint (`/users/41` and `/users/42` count as `/users/:id`); click a group to see its requests in the Log, with the newest one open. A timeline and a status bar show the traffic, and a host list shows requests, errors, p50 and p95 times per host; click a host to filter by it.
+**The sidebar** lists every host as a folder with its endpoints inside, how many requests each one got, and a mark when some went wrong: a red disc for server errors and failures, an orange ring for 4xx. Click a host to see only that host, or an endpoint to open its requests in the Log. What you picked appears as a label next to the filter, and works together with it. Unlike the `host:` filter, it tells ports apart, so `localhost:3000` and `localhost:4010` are two hosts. A HAR export follows the filter only, not this label.
 
-**Log** shows every request in a table, and new ones as they happen. Select a row to see its headers, both bodies (JSON as a tree) and its timing. **Copy as curl** copies a command for a POSIX shell, such as bash or Git Bash, that repeats the request. For a binary, compressed or very large body, that command gets the body from trafficmcp, which has to be running then.
+**Overview** answers "is anything broken?" for the last 5 minutes (or 15 minutes, an hour, or everything). One sentence counts the requests and what went wrong. Under it, failures are grouped by endpoint (`/users/41` and `/users/42` count as `/users/:id`); click a group to see its requests in the Log, with the newest one open. A timeline and a status bar show the traffic, and a host list shows requests, errors, p50 and p95 times per host; click a host to see only that one.
 
-The box at the top filters the table. All terms must match:
+**Log** shows every request in a table, and new ones as they happen. Select a row to see the request and its response side by side: headers, query, both bodies (JSON with line numbers, and parts that you can close) and timing. **Copy as curl** copies a command for a POSIX shell, such as bash or Git Bash, that repeats the request. For a binary, compressed or very large body, that command gets the body from trafficmcp, which has to be running then.
+
+The box at the top filters both views. All terms must match:
 
 | Filter | Shows |
 | --- | --- |
@@ -170,9 +172,10 @@ The box at the top filters the table. All terms must match:
 | --- | --- |
 | O, L | opens the Overview, or the Log |
 | Up, Down | selects another request |
-| Enter | goes to the details, and Esc goes back |
+| Enter | goes to the response, and Esc goes back |
+| S | shows or hides the sidebar |
 | / | goes to the filter |
-| Esc | clears the filter |
+| Esc | clears the filter and what you picked, to show all requests |
 
 **The request details and copied commands show original values**, including passwords and tokens. The toolbar exports HAR files with text secrets masked by default.
 
