@@ -167,7 +167,8 @@ func TestDetail(t *testing.T) {
 
 	var got detailJSON
 	getJSON(t, st, "/api/sessions/1", &got)
-	if got.ID != 1 || got.Host != "a.example" || got.URL != "https://a.example/?token=abc" || !got.Start.Equal(start) || got.Proto != "HTTP/2.0" {
+	if got.ID != 1 || got.Host != "a.example" || got.URL != "https://a.example/?token=abc" || !got.Start.Equal(start) || got.Proto != "HTTP/2.0" ||
+		got.StartMS != start.UnixMilli() {
 		t.Errorf("detail = %+v", got)
 	}
 	// Nothing is masked here, in contrast to the MCP tools.

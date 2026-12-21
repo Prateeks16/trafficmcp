@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Prateeks16/trafficmcp/internal/filter"
 	"github.com/Prateeks16/trafficmcp/internal/store"
@@ -61,6 +62,7 @@ type rowJSON struct {
 	RequestSize  int64  `json:"request_size"`
 	ResponseSize int64  `json:"response_size"`
 	DurationMS   int64  `json:"duration_ms"`
+	StartMS      int64  `json:"start_ms"` // Unix time in milliseconds; 0 if unknown
 	Failed       bool   `json:"failed"`
 	Imported     bool   `json:"imported"`
 	TunnelReason string `json:"tunnel_reason,omitempty"`
@@ -128,11 +130,21 @@ func newRow(s store.Session) rowJSON {
 		RequestSize:  s.RequestSize,
 		ResponseSize: s.ResponseSize,
 		DurationMS:   s.Duration.Milliseconds(),
+		StartMS:      unixMilli(s.Start),
 		Failed:       s.Error != "",
 		Decrypted:    s.Decrypted,
 		Imported:     s.Imported,
 		TunnelReason: s.TunnelReason,
 	}
+}
+
+// unixMilli gives the page a time it can do sums with. A zero time stays 0, so
+// that the page can tell "unknown" from a real moment.
+func unixMilli(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
 }
 
 // hostAndPath splits a URL into two columns. It does not use url.Parse, because

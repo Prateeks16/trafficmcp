@@ -30,6 +30,7 @@ export class Detail {
   }
 
   async show(id) {
+    this.stopLeaving();
     // Holding an arrow key down selects many rows. Only the last one counts.
     this.loading?.abort();
     this.loading = new AbortController();
@@ -54,15 +55,35 @@ export class Detail {
     this.pane.hidden = false;
   }
 
+  // hide sends the pane back the way it came: to the right, or down when it
+  // sits below the list. Selecting a row on the way out stops it.
   hide() {
     this.loading?.abort();
     this.id = null;
     this.data = null;
-    this.pane.hidden = true;
+    if (this.pane.hidden || this.leaving) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.dataset.view !== 'log') {
+      this.pane.hidden = true;
+      return;
+    }
+    const away = matchMedia('(max-width: 900px)').matches ? 'translateY(10px)' : 'translateX(10px)';
+    this.leaving = this.pane.animate(
+      [{}, { opacity: 0, transform: `${away} scale(0.985)`, filter: 'blur(6px)' }],
+      { duration: 200, easing: 'cubic-bezier(0.7, 0, 0.8, 0.1)' }, // the arrival's curve, mirrored
+    );
+    this.leaving.onfinish = () => {
+      this.leaving = null;
+      this.pane.hidden = true;
+    };
+  }
+
+  stopLeaving() {
+    this.leaving?.cancel();
+    this.leaving = null;
   }
 
   isOpen() {
-    return !this.pane.hidden;
+    return !this.pane.hidden && !this.leaving;
   }
 
   focus() {
@@ -97,6 +118,7 @@ export class Detail {
     if (!this.data) return;
     if (this.data.tunnel_reason) {
       this.panel.replaceChildren(...timingView(this.data));
+      this.panel.dataset.part = 'timing';
       return;
     }
     const views = {
@@ -106,6 +128,7 @@ export class Detail {
       timing: () => timingView(this.data),
     };
     this.panel.replaceChildren(...views[this.tab]());
+    this.panel.dataset.part = this.tab; // gives the headings their section numbers
     this.panel.scrollTop = 0;
   }
 
@@ -114,7 +137,7 @@ export class Detail {
     if (!data) return;
     try {
       await navigator.clipboard.writeText(await loadCurl(id));
-      this.copyButton.textContent = 'Copied ✓';
+      this.copyButton.textContent = 'Copied';
       setTimeout(() => { this.copyButton.textContent = 'Copy as curl'; }, 1500);
       const { body } = data.request;
       if (id === this.id && body.captured < body.size) {
@@ -140,6 +163,7 @@ function headersView(data) {
     headerList(data.request.headers),
     element('h2', '', 'Response'),
     data.response ? headerList(data.response.headers) : element('p', 'note', noAnswer),
+    element('p', 'note', 'Header fields are sorted by name. The order they were sent in is not known.'),
   ];
 }
 

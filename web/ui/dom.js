@@ -41,9 +41,9 @@ export function statusClass(row) {
   return `status-${Math.floor(row.status / 100)}xx`;
 }
 
-// statusText marks a failed exchange with a cross. It can have a status too, if
-// the connection broke in the middle of the response.
+// statusText marks a failed exchange in words. It can have a status too, if the
+// connection broke in the middle of the response.
 export function statusText(row) {
   if (!row.failed) return String(row.status);
-  return row.status ? `✕ ${row.status}` : '✕ failed';
+  return row.status ? `${row.status} failed` : 'failed';
 }

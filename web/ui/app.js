@@ -3,6 +3,7 @@
 
 import { exportHAR, importHAR, loadRows, openStream } from './api.js';
 import { Detail } from './detail.js';
+import { Overview, groupFilter } from './overview.js';
 import { Table } from './table.js';
 
 const byID = (id) => document.getElementById(id);
@@ -31,8 +32,10 @@ filePicker.addEventListener('change', () => {
   });
 });
 
+let messageTimer;
 async function runHAR(button, progress, action) {
   const message = byID('har-message');
+  clearTimeout(messageTimer);
   message.textContent = progress;
   message.hidden = false;
   button.disabled = true;
@@ -42,6 +45,8 @@ async function runHAR(button, progress, action) {
     message.textContent = error.message;
   } finally {
     button.disabled = false;
+    // Long enough to read, then out of the way.
+    messageTimer = setTimeout(() => { message.hidden = true; }, 6000);
   }
 }
 
@@ -49,7 +54,70 @@ const detail = new Detail(detailPane, () => {
   table.clearSelection();
   tableBox.focus();
 });
-const table = new Table(tableBox, byID('rows'), (id) => detail.show(id));
+const table = new Table(tableBox, byID('rows'), (id) => detail.show(id), showSpan);
+
+// showSpan writes, below the table, which requests are in view: "#120–160 of
+// 1,204".
+function showSpan(view) {
+  const span = byID('span');
+  if (!view) {
+    span.textContent = '';
+    return;
+  }
+  const count = view.count.toLocaleString('en');
+  span.textContent = view.first === view.last
+    ? `#${view.first.id} of ${count}`
+    : `#${view.first.id}–${view.last.id} of ${count}`;
+}
+
+// The two views: the Overview of what went wrong, and the Log of every request.
+const overview = new Overview({
+  async onOpenGroup(group) {
+    filterBox.value = groupFilter(group);
+    showView('log');
+    await reload();
+    table.reveal(group.newestID);
+  },
+  onPickHost(host) {
+    const others = filterBox.value.split(/\s+/).filter((term) => term && !/^host:/i.test(term));
+    filterBox.value = [...others, `host:${host}`].join(' ');
+    reload();
+  },
+});
+const viewTabs = [...document.querySelectorAll('.views [role=tab]')];
+for (const tab of viewTabs) tab.addEventListener('click', () => showView(tab.dataset.view));
+// In a tab list, the arrow keys move between the tabs.
+document.querySelector('.views').addEventListener('keydown', (event) => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (!step) return;
+  const current = viewTabs.findIndex((tab) => tab.dataset.view === document.body.dataset.view);
+  const next = viewTabs[(current + step + viewTabs.length) % viewTabs.length];
+  showView(next.dataset.view);
+  next.focus();
+  event.preventDefault();
+});
+
+function showView(view) {
+  document.body.dataset.view = view;
+  for (const tab of viewTabs) {
+    const selected = tab.dataset.view === view;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+  }
+  byID('overview').hidden = view !== 'overview';
+  byID('log').hidden = view !== 'log';
+  localStorage.setItem('trafficmcp.view', view);
+  if (view === 'overview') {
+    overview.start();
+  } else {
+    overview.stop();
+    table.planRender(); // its size may have changed while it was hidden
+  }
+}
+
+function updateOverview() {
+  overview.update(table.rows, total, filterBox.value.trim() !== '');
+}
 
 let total = 0; // all requests, whether they match the filter or not
 let stream = null;
@@ -82,6 +150,7 @@ async function reload() {
   total = list.total;
   table.replace(list.rows);
   showCount();
+  updateOverview();
   stream?.close();
   stream = openStream({
     filter,
@@ -94,6 +163,7 @@ async function reload() {
       total++;
       if (row.match) table.append(row);
       showCount();
+      updateOverview();
     },
     onLost(forGood) {
       showConnection(false);
@@ -126,16 +196,17 @@ function showFilterError(message) {
 function showCount() {
   const shown = table.rows.length;
   byID('count').textContent = `${shown.toLocaleString('en')} of ${total.toLocaleString('en')}`;
-  const empty = byID('empty');
-  empty.hidden = shown > 0;
-  empty.textContent = total > 0
-    ? 'No request matches this filter.'
-    : 'Nothing captured yet. Send the traffic of a program through the proxy. Its address is in the terminal where trafficmcp runs.';
+  byID('empty').hidden = shown > 0;
+  byID('empty-text').textContent = total > 0
+    ? 'No request matches this filter. Press Esc to clear it.'
+    : 'Nothing captured yet. Send the traffic of a program through the proxy. ' +
+      'Its address is in the terminal where trafficmcp runs; by default it is 127.0.0.1:8888, as in:';
+  byID('empty-example').hidden = total > 0;
 }
 
 function showConnection(connected) {
   const output = byID('connection');
-  output.textContent = connected ? 'live' : 'not connected';
+  output.textContent = connected ? 'live' : 'not connected, retrying';
   output.className = connected ? 'live' : 'lost';
 }
 
@@ -159,6 +230,7 @@ document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const inFilter = event.target === filterBox;
   const inDetail = detailPane.contains(event.target);
+  const inLog = document.body.dataset.view === 'log';
   if (event.target instanceof HTMLButtonElement && !inDetail && event.key === 'Enter') return;
 
   if (event.key === '/' && !inFilter) {
@@ -168,13 +240,15 @@ document.addEventListener('keydown', (event) => {
     tableBox.focus();
   } else if (event.key === 'Escape') {
     clearFilter();
-  } else if (event.key === 'Enter' && inFilter) {
+  } else if ((event.key === 'o' || event.key === 'l') && !inFilter) {
+    showView(event.key === 'o' ? 'overview' : 'log');
+  } else if (event.key === 'Enter' && inFilter && inLog) {
     tableBox.focus();
-  } else if (event.key === 'Enter' && !inDetail && detail.isOpen()) {
+  } else if (event.key === 'Enter' && inLog && !inFilter && !inDetail && detail.isOpen()) {
     detail.focus();
-  } else if (event.key === 'ArrowDown' && !inFilter && !inDetail) {
+  } else if (event.key === 'ArrowDown' && inLog && !inFilter && !inDetail) {
     table.move(1);
-  } else if (event.key === 'ArrowUp' && !inFilter && !inDetail) {
+  } else if (event.key === 'ArrowUp' && inLog && !inFilter && !inDetail) {
     table.move(-1);
   } else {
     return; // not our key, so let the browser handle it
@@ -182,4 +256,5 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 
+showView(localStorage.getItem('trafficmcp.view') === 'log' ? 'log' : 'overview');
 reload();

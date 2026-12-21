@@ -10,22 +10,29 @@ const margin = 10; // extra rows above and below, so that fast scrolling shows n
 
 export class Table {
   // scroller is the element with the scroll bar, and box the one for the rows.
-  constructor(scroller, box, onSelect) {
+  // onView hears which rows are in view, after each render.
+  constructor(scroller, box, onSelect, onView = () => {}) {
     this.scroller = scroller;
     this.box = box;
     this.onSelect = onSelect;
+    this.onView = onView;
     this.rows = []; // all rows, oldest first
     this.elements = new Map(); // the rows that are in the page now, by ID
     this.selectedID = null;
     this.following = true; // the user is at the bottom, so keep new rows in view
     this.renderPlanned = false;
+    this.fresh = new Set(); // IDs of rows that arrived and are not drawn yet
 
     scroller.addEventListener('scroll', () => {
       this.following = this.isAtBottom();
+      scroller.classList.toggle('scrolled', scroller.scrollTop > 0); // the header fades only then
       this.planRender();
     });
     new ResizeObserver(() => this.planRender()).observe(scroller);
-    box.addEventListener('click', (event) => {
+    // A row is selected when the button goes down, not when it comes up, so
+    // the answer comes at once.
+    box.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
       const clicked = event.target.closest('.row');
       if (clicked) this.select(Number(clicked.dataset.id));
     });
@@ -44,7 +51,10 @@ export class Table {
     this.planRender();
   }
 
+  // append adds a row that has just arrived. It lights up once when it is first
+  // drawn, so that a new request catches the eye.
   append(row) {
+    this.fresh.add(row.id);
     this.rows.push(row);
     this.planRender();
   }
@@ -54,6 +64,15 @@ export class Table {
     this.selectedID = id;
     this.planRender();
     this.onSelect(id);
+  }
+
+  // reveal scrolls to a row and selects it, if the filter lets it in.
+  reveal(id) {
+    const index = this.rows.findIndex((row) => row.id === id);
+    if (index < 0) return;
+    this.following = false;
+    this.scrollTo(index);
+    this.select(id);
   }
 
   clearSelection() {
@@ -126,7 +145,11 @@ export class Table {
     // disappear between pressing and releasing the mouse, and the click be lost.
     const shown = new Map();
     this.rows.slice(first, end).forEach((row, i) => {
-      const made = this.elements.get(row.id) ?? rowElement(row);
+      let made = this.elements.get(row.id);
+      if (!made) {
+        made = rowElement(row);
+        if (this.fresh.has(row.id)) made.classList.add('fresh');
+      }
       made.style.top = `${(first + i) * rowHeight}px`;
       made.setAttribute('aria-rowindex', first + i + 2); // 1 is the row of column names
       made.setAttribute('aria-selected', row.id === this.selectedID);
@@ -137,7 +160,22 @@ export class Table {
       if (!shown.has(id)) old.remove();
     }
     this.elements = shown;
+    this.fresh.clear(); // a row scrolled into view later is not new any more
     this.describe();
+    this.reportView();
+  }
+
+  // reportView names the first and last row that can be seen, like the guide
+  // words at the top of a dictionary page.
+  reportView() {
+    if (this.rows.length === 0) {
+      this.onView(null);
+      return;
+    }
+    const top = this.scroller.scrollTop;
+    const first = Math.min(Math.floor(top / rowHeight), this.rows.length - 1);
+    const last = Math.min(Math.ceil((top + this.visibleHeight()) / rowHeight), this.rows.length) - 1;
+    this.onView({ first: this.rows[first], last: this.rows[Math.max(last, first)], count: this.rows.length });
   }
 
   // describe tells screen readers what the page leaves out.
@@ -155,6 +193,7 @@ export class Table {
   reset() {
     this.box.replaceChildren();
     this.elements.clear();
+    this.fresh.clear();
     this.rows = [];
     this.clearSelection();
   }

@@ -3,57 +3,145 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>trafficmcp</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
-<body>
-  <header class="toolbar">
-    <h1>trafficmcp</h1>
+<body data-view="overview">
+  <header class="toolbar glass">
+    <div class="brand">
+      <img src="icon.svg" alt="" width="28" height="28">
+      <div>
+        <h1>trafficmcp</h1>
+        <p class="brand-sub">Capture</p>
+      </div>
+    </div>
+
+    <nav class="views segmented" role="tablist" aria-label="Views">
+      <button id="view-overview" type="button" role="tab" data-view="overview" aria-controls="overview" title="Overview (O)">Overview</button>
+      <button id="view-log" type="button" role="tab" data-view="log" aria-controls="log" title="Log (L)">Log</button>
+    </nav>
+
     <div class="filter">
+      <label for="filter" class="visually-hidden">Filter</label>
+      <svg class="search-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M10.5 10.5 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
       <input id="filter" type="text" spellcheck="false" autocomplete="off"
-        aria-label="Filter" aria-describedby="filter-error"
-        placeholder="Filter: users host:example.com status:4xx method:POST type:json error -host:cdn.example.com">
+        aria-describedby="filter-error"
+        placeholder="Filter: host:example.com status:4xx method:POST error">
+      <kbd class="hint" aria-hidden="true">/</kbd>
       <p id="filter-error" role="alert" hidden></p>
     </div>
-    <button id="export-har" type="button">Export HAR</button>
-    <button id="import-har" type="button">Import HAR</button>
+
+    <div class="status">
+      <p class="pill"><output id="connection"></output></p>
+      <p class="count" title="Requests that match the filter, of all requests"><output id="count"></output></p>
+    </div>
+
+    <nav class="actions" aria-label="HAR files">
+      <button id="export-har" class="button" type="button" title="Save the requests that match the filter, with secrets masked">Export HAR</button>
+      <button id="import-har" class="button" type="button" title="Add the requests of a HAR file">Import HAR</button>
+    </nav>
     <input id="har-file" type="file" accept=".har,application/json" hidden>
-    <output id="count" title="Requests that match the filter, of all requests"></output>
-    <output id="connection"></output>
   </header>
 
-  <p id="har-message" class="note" role="status" hidden></p>
+  <p id="har-message" class="toast glass" role="status" hidden></p>
+
   <main>
-    <!-- The table is made of divs, because a real table cannot leave out the
-         rows that are scrolled out of view. The roles tell screen readers. -->
-    <section id="table" class="table" role="grid" aria-label="Requests" tabindex="0">
-      <div class="row table-head" role="row">
-        <span role="columnheader" class="number">#</span>
-        <span role="columnheader">Status</span>
-        <span role="columnheader">Method</span>
-        <span role="columnheader">Host</span>
-        <span role="columnheader">Path</span>
-        <span role="columnheader">Type</span>
-        <span role="columnheader" class="number">Size</span>
-        <span role="columnheader" class="number">Time</span>
+    <section id="overview" class="overview" role="tabpanel" aria-labelledby="view-overview">
+      <div class="card verdict-card glass">
+        <p id="verdict" class="verdict" aria-live="polite"></p>
+        <div class="window segmented" role="group" aria-label="Time window">
+          <button type="button" data-window="300000" title="The last 5 minutes">5m</button>
+          <button type="button" data-window="900000" title="The last 15 minutes">15m</button>
+          <button type="button" data-window="3600000" title="The last hour">1h</button>
+          <button type="button" data-window="0" title="Everything captured">All</button>
+        </div>
       </div>
-      <div id="rows" class="rows" role="rowgroup"></div>
-      <p id="empty" class="empty" hidden></p>
+
+      <div id="overview-empty" class="card empty glass" hidden>
+        <h2>Waiting for traffic</h2>
+        <p>Send the traffic of a program through the proxy. Its address is in the terminal where trafficmcp runs; by default it is 127.0.0.1:8888, as in:</p>
+        <pre>curl -x 127.0.0.1:8888 example.com</pre>
+      </div>
+
+      <div id="overview-body" class="overview-body">
+        <section class="card problems-part glass" aria-labelledby="problems-title">
+          <h2 id="problems-title">Problems</h2>
+          <div class="problem problem-head" aria-hidden="true">
+            <span>Status</span><span>Method</span><span>Endpoint</span><span class="number">Count</span><span class="number">Last</span>
+          </div>
+          <ol id="problems" class="problems"></ol>
+          <p id="problems-none" class="quiet" hidden></p>
+          <div class="more"><button id="problems-more" class="link" type="button" hidden></button></div>
+        </section>
+
+        <div class="side">
+          <section class="card traffic glass" aria-labelledby="traffic-title">
+            <h2 id="traffic-title">Traffic</h2>
+            <p class="axis axis-top"><span id="peak"></span><span id="bucket-size"></span></p>
+            <div id="timeline" class="timeline" role="img"></div>
+            <p class="axis"><span id="axis-start"></span><span>now</span></p>
+            <div id="mix" class="mix" aria-hidden="true"></div>
+            <p id="mix-legend" class="mix-legend"></p>
+            <p id="speed" class="speed"></p>
+          </section>
+
+          <section class="card hosts glass" aria-labelledby="hosts-title">
+            <h2 id="hosts-title">Hosts</h2>
+            <div class="host host-head" aria-hidden="true">
+              <span>Host</span><span class="number">Req</span><span class="number">Errors</span><span class="number">p50</span><span class="number">p95</span><span class="number">Last</span><span>Activity</span>
+            </div>
+            <ol id="hosts" class="host-list"></ol>
+            <div class="more"><button id="hosts-more" class="link" type="button" hidden></button></div>
+          </section>
+        </div>
+      </div>
     </section>
 
-    <section id="detail" class="detail" aria-label="Selected request" hidden>
+    <div id="log" class="list glass" role="tabpanel" aria-labelledby="view-log">
+      <!-- The table is made of divs, because a real table cannot leave out the
+           rows that are scrolled out of view. The roles tell screen readers. -->
+      <section id="table" class="table" role="grid" aria-label="Requests" tabindex="0">
+        <div class="row table-head" role="row">
+          <span role="columnheader" class="number">#</span>
+          <span role="columnheader">Status</span>
+          <span role="columnheader">Method</span>
+          <span role="columnheader">Host</span>
+          <span role="columnheader">Path</span>
+          <span role="columnheader">Type</span>
+          <span role="columnheader" class="number">Size</span>
+          <span role="columnheader" class="number">Time</span>
+        </div>
+        <div id="rows" class="rows" role="rowgroup"></div>
+        <div id="empty" class="empty" hidden>
+          <h2>No requests to show</h2>
+          <p id="empty-text"></p>
+          <pre id="empty-example" hidden>curl -x 127.0.0.1:8888 example.com</pre>
+        </div>
+      </section>
+      <p class="running" aria-hidden="true"><span>Live capture</span><span id="span"></span></p>
+    </div>
+
+    <section id="detail" class="detail glass" aria-label="Selected request" hidden>
       <header class="detail-head">
         <p id="detail-title" class="detail-title"></p>
-        <button id="copy-curl" type="button">Copy as curl</button>
-        <button id="close-detail" type="button" aria-label="Close">✕</button>
+        <div class="detail-actions">
+          <button id="copy-curl" class="button" type="button">Copy as curl</button>
+          <button id="close-detail" class="close" type="button" aria-label="Close the details" title="Close (Esc)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </div>
         <p id="copy-message" class="note" role="status" hidden></p>
       </header>
-      <div id="tabs" class="tabs" role="tablist">
+      <div id="tabs" class="tabs segmented" role="tablist" aria-label="Parts of the request">
         <button type="button" role="tab" data-tab="headers">Headers</button>
-        <button type="button" role="tab" data-tab="request">Request body</button>
-        <button type="button" role="tab" data-tab="response">Response body</button>
+        <button type="button" role="tab" data-tab="request">Request</button>
+        <button type="button" role="tab" data-tab="response">Response</button>
         <button type="button" role="tab" data-tab="timing">Timing</button>
       </div>
       <div id="panel" class="panel" role="tabpanel" tabindex="0"></div>

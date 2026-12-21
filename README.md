@@ -149,7 +149,11 @@ With `-keep`, a normal exit leaves the proxy setting and reverse rule on the dev
 
 ## Web UI
 
-`trafficmcp start` serves a page at `http://127.0.0.1:8889/`. It shows every request in a table, and new ones as they happen. Select a row to see its headers, both bodies (JSON as a tree) and its timing. **Copy as curl** copies a command for a POSIX shell, such as bash or Git Bash, that repeats the request. For a binary, compressed or very large body, that command gets the body from trafficmcp, which has to be running then.
+`trafficmcp start` serves a page at `http://127.0.0.1:8889/`. It has two views.
+
+**Overview** answers "is anything broken?" for the last 5 minutes (or 15 minutes, an hour, or everything). One sentence counts the requests and what went wrong. Under it, failures are grouped by endpoint (`/users/41` and `/users/42` count as `/users/:id`); click a group to see its requests in the Log, with the newest one open. A timeline and a status bar show the traffic, and a host list shows requests, errors, p50 and p95 times per host; click a host to filter by it.
+
+**Log** shows every request in a table, and new ones as they happen. Select a row to see its headers, both bodies (JSON as a tree) and its timing. **Copy as curl** copies a command for a POSIX shell, such as bash or Git Bash, that repeats the request. For a binary, compressed or very large body, that command gets the body from trafficmcp, which has to be running then.
 
 The box at the top filters the table. All terms must match:
 
@@ -164,6 +168,7 @@ The box at the top filters the table. All terms must match:
 
 | Key | Does |
 | --- | --- |
+| O, L | opens the Overview, or the Log |
 | Up, Down | selects another request |
 | Enter | goes to the details, and Esc goes back |
 | / | goes to the filter |
