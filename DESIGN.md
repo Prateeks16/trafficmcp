@@ -26,21 +26,21 @@ colors:
   secondary-dark: "#a5a5ab"
 typography:
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.45
   data:
-    fontFamily: "ui-monospace, SF Mono, Cascadia Mono, Menlo, Consolas, monospace"
+    fontFamily: "Geist Mono, ui-monospace, Consolas, monospace"
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.6
   heading:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 650
   verdict:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "1.125rem"
     fontWeight: 400
     lineHeight: 1.4
@@ -71,7 +71,7 @@ components:
 
 A workbench in the manner of desktop API clients: flat panes that fill the window and meet at thin lines. The sidebar is a map of the traffic, the bar above the content holds the filter, and the content is either the Overview or the Log. In the Log, the selected request sits beside its response, so both are read at once. trafficmcp records requests and does not send them, so nothing on the page looks like a composer.
 
-Fully offline: system fonts, no files or requests from other servers (enforced by `web/web_test.go`).
+Fully offline: the fonts are part of the program, and there are no files or requests from other servers (enforced by `web/web_test.go`).
 
 ## Colors
 
@@ -86,7 +86,7 @@ Fully offline: system fonts, no files or requests from other servers (enforced b
 
 ## Typography
 
-System font for the interface, system monospace for data (hosts, paths, methods, headers, bodies, the filter). Sizes are in rem, so the text size of the browser scales the page. Only the table rows stay in px, because table.js places them by a fixed height.
+Geist for the interface, Geist Mono for data (hosts, paths, methods, headers, bodies, the filter). They are one family, so the two sit on the same line within a row, and the page looks the same on every system. Both files hold Latin letters only; other scripts use the fonts of the system. Ligatures are off, because captured text has to show every character as it is. Sizes are in rem, so the text size of the browser scales the page. Only the table rows stay in px, because table.js places them by a fixed height.
 
 ## Layout
 

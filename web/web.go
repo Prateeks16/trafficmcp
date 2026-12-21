@@ -16,11 +16,13 @@ var embedded embed.FS
 // contentTypes are set by hand. Go would ask the system, and on Windows any
 // program can change what that says. Browsers refuse scripts of a wrong type.
 var contentTypes = map[string]string{
-	"":      "text/html; charset=utf-8", // the path "/" is index.html
-	".html": "text/html; charset=utf-8",
-	".css":  "text/css; charset=utf-8",
-	".js":   "text/javascript; charset=utf-8",
-	".svg":  "image/svg+xml",
+	"":       "text/html; charset=utf-8", // the path "/" is index.html
+	".html":  "text/html; charset=utf-8",
+	".css":   "text/css; charset=utf-8",
+	".js":    "text/javascript; charset=utf-8",
+	".svg":   "image/svg+xml",
+	".woff2": "font/woff2",
+	".txt":   "text/plain; charset=utf-8", // the license of the fonts
 }
 
 // Handler serves the files of the user interface.

@@ -1,17 +1,32 @@
 /* A workbench: flat panes that meet at thin lines, with the hosts on the left,
-   the requests above, and one request beside its response below. Labels use the
-   system font; addresses, headers and bodies use the system monospace.
+   the requests above, and one request beside its response below. Labels use
+   Geist; addresses, headers and bodies use Geist Mono. Both are in fonts/, and
+   letters they lack come from the system's own fonts.
 
    Colours are named for what they do. The dark theme only gives them other
    values. The page is black, white and grey. Orange and red are kept for what
    went wrong; methods and JSON get muted colours that stay behind them. */
+@font-face {
+  font-family: "Geist";
+  src: url("fonts/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block; /* it comes from this computer, so the wait is short */
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("fonts/geist-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
 :root {
   color-scheme: light dark;
   --row-height: 24px;  /* the same as rowHeight in table.js */
   --head-height: 28px; /* the same as headHeight in table.js */
 
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, Consolas, monospace;
 
   --frame: #f3f3f4;     /* the bars and the sidebar */
   --pane: #ffffff;      /* where the content is */
@@ -109,6 +124,9 @@ body {
 
 h1, h2, p { margin: 0; }
 button { font: inherit; color: inherit; }
+/* Captured text shows every character as it is, so "==" stays two characters.
+   Every "font" shorthand turns ligatures on again, hence the !important. */
+* { font-variant-ligatures: none !important; }
 kbd { font: 0.6875rem var(--mono); }
 .visually-hidden {
   position: absolute;

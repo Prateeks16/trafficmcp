@@ -58,6 +58,9 @@ func TestNoInlineCode(t *testing.T) {
 // The UI has to work without the internet.
 func TestNothingFromOtherServers(t *testing.T) {
 	for name, content := range readUI(t) {
+		if name == "fonts/OFL.txt" {
+			continue // a license, which no page loads
+		}
 		// This one is only a name that SVG files must contain.
 		content = strings.ReplaceAll(content, "http://www.w3.org/2000/svg", "")
 		if found := regexp.MustCompile(`https?://\S+|(src|href)="//\S+|url\(["']?//\S+`).FindString(content); found != "" {
@@ -76,6 +79,8 @@ func TestHandler(t *testing.T) {
 		{"GET", "/app.js", 200, "text/javascript; charset=utf-8"},
 		{"GET", "/style.css", 200, "text/css; charset=utf-8"},
 		{"GET", "/icon.svg", 200, "image/svg+xml"},
+		{"GET", "/fonts/geist.woff2", 200, "font/woff2"},
+		{"GET", "/fonts/OFL.txt", 200, "text/plain; charset=utf-8"},
 		{"GET", "/nothing.js", 404, "text/plain; charset=utf-8"},
 		{"GET", "/api/nothing", 404, "text/plain; charset=utf-8"},
 		{"GET", "/../web.go", 404, "text/plain; charset=utf-8"},
@@ -90,13 +95,13 @@ func TestHandler(t *testing.T) {
 	}
 }
 
-// Every file that a page or script asks for must be there.
+// Every file that a page, style or script asks for must be there.
 func TestLinksBetweenFiles(t *testing.T) {
-	links := regexp.MustCompile(`(?:src|href)="([^"]+)"|from '\./([^']+)'`)
+	links := regexp.MustCompile(`(?:src|href)="([^"]+)"|from '\./([^']+)'|url\("([^"]+)"\)`)
 	files := readUI(t)
 	for name, content := range files {
 		for _, match := range links.FindAllStringSubmatch(content, -1) {
-			target := match[1] + match[2] // one of them is empty
+			target := match[1] + match[2] + match[3] // only one of them is set
 			if _, ok := files[target]; !ok {
 				t.Errorf("%s needs %s, which does not exist", name, target)
 			}

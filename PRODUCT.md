@@ -32,7 +32,7 @@ Agent-first and free with no caps: an MCP server with short, token-lean answers 
 - Keyboard: O and L switch between Overview and Log, S shows or hides the sidebar, Up/Down select, Enter goes to the response, Esc goes back or shows all requests, `/` focuses the filter.
 - The UI shows original values (passwords, tokens); MCP and HAR exports mask them.
 - Stack: plain HTML, CSS and JavaScript in `web/ui`, no build step, embedded into the binary with `go:embed`. Tests in `web/web_test.go` must keep passing.
-- Fully offline: the UI makes no requests outside trafficmcp's own loopback API. No web fonts or CDNs; system fonts or files bundled into the binary.
+- Fully offline: the UI makes no requests outside trafficmcp's own loopback API. No CDNs; the fonts (Geist and Geist Mono) are bundled into the binary.
 - Headers are shown sorted by name (Go does not keep their order).
 
 ## Evidence on Hand

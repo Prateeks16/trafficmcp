@@ -20,6 +20,9 @@ func TestReleaseNotices(t *testing.T) {
 	if !lines["Go standard library"] {
 		t.Error("missing the Go standard library notice")
 	}
+	if !lines["SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007"] {
+		t.Error("missing the license of the fonts in web/ui/fonts")
+	}
 	checked := make(map[string]bool)
 	for _, system := range []string{"windows", "darwin", "linux"} {
 		for _, arch := range []string{"amd64", "arm64"} {

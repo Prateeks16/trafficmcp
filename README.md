@@ -336,4 +336,4 @@ The release run keeps the Scoop and Winget manifests in its `windows-manifests` 
 
 ## License
 
-MIT. Release archives, Linux packages and the Homebrew formula include [third-party notices](THIRD_PARTY_NOTICES.txt).
+MIT. The web UI includes the [Geist](https://github.com/vercel/geist-font) fonts, under the [SIL Open Font License](web/ui/fonts/OFL.txt). Release archives, Linux packages and the Homebrew formula include [third-party notices](THIRD_PARTY_NOTICES.txt).
