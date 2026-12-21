@@ -183,10 +183,11 @@ function showView(view) {
 }
 
 function updateOverview() {
-  overview.update(table.rows, total, scope !== null || filterBox.value.trim() !== '');
+  overview.update(table.rows, total, updated);
 }
 
 let total = 0; // all requests, whether they match the filter or not
+let updated = 0; // when the page last got something: all rows, or a new one
 let stream = null;
 let loading = null; // stops the loading that is under way
 
@@ -219,6 +220,7 @@ async function reload() {
   }
 
   showFilterError('');
+  updated = Date.now();
   total = list.total;
   matching = list.rows;
   showRows();
@@ -234,6 +236,7 @@ async function reload() {
     onRow(row) {
       sidebar.add(row);
       if (row.id <= list.lastID) return; // sent again for the sidebar only
+      updated = Date.now();
       total++;
       if (row.match) {
         matching.push(row);
@@ -247,6 +250,19 @@ async function reload() {
       if (forGood) retryLater();
     },
   });
+}
+
+// New requests arrive by themselves. Refresh is for when you want to be sure.
+const refreshButton = byID('refresh');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+refreshButton.addEventListener('click', refresh);
+
+function refresh() {
+  if (!calm.matches) {
+    refreshButton.firstElementChild.animate(
+      [{ transform: 'none' }, { transform: 'rotate(360deg)' }], { duration: 450, easing: 'ease-out' });
+  }
+  reload();
 }
 
 // startOver is for a restart of trafficmcp: its memory is empty, and its IDs
@@ -323,6 +339,8 @@ document.addEventListener('keydown', (event) => {
     showView(event.key === 'o' ? 'overview' : 'log');
   } else if (event.key === 's' && !inText) {
     toggleSidebar();
+  } else if (event.key === 'r' && !inText) {
+    refresh();
   } else if (event.key === 'Enter' && inFilter && inLog) {
     tableBox.focus();
   } else if (event.key === 'Enter' && inLog && !inText && !inDetail && detail.isOpen()) {

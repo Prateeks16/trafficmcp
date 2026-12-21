@@ -80,7 +80,14 @@
       <main>
         <section id="overview" class="overview" role="tabpanel" aria-labelledby="view-overview">
           <div class="card verdict-card">
-            <p id="verdict" class="verdict" aria-live="polite"></p>
+            <div class="summary">
+              <p id="verdict" class="verdict"></p>
+              <button id="refresh" class="icon-button" type="button" aria-label="Refresh" title="Load the requests again (R)">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M13 8a5 5 0 1 1-1.5-3.6L13 5.9M13 2.7v3.2H9.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
             <div class="window segmented" role="group" aria-label="Time window">
               <button type="button" data-window="300000" title="The last 5 minutes">5m</button>
               <button type="button" data-window="900000" title="The last 15 minutes">15m</button>
@@ -186,7 +193,7 @@
   </div>
 
   <footer class="statusbar" aria-hidden="true">
-    <p class="keys"><kbd>O</kbd> Overview <kbd>L</kbd> Log <kbd>S</kbd> Sidebar <kbd>/</kbd> Filter <kbd>Esc</kbd> Show all</p>
+    <p class="keys"><kbd>O</kbd> Overview <kbd>L</kbd> Log <kbd>S</kbd> Sidebar <kbd>R</kbd> Refresh <kbd>/</kbd> Filter <kbd>Esc</kbd> Show all</p>
     <p id="span"></p>
   </footer>
 </body>

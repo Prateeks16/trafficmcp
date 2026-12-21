@@ -93,7 +93,7 @@ Geist for the interface, Geist Mono for data (hosts, paths, methods, headers, bo
 - **Top bar**: sidebar button, name, the Overview/Log switch in the middle, the live state and the HAR buttons.
 - **Sidebar** (17rem): Find, All requests, then hosts as folders. Local hosts come first and start open; the rest are alphabetical. The order never follows the traffic, so nothing moves under the mouse.
 - **Filter bar**: the scope label, the filter, and the count.
-- **Overview**: the verdict sentence, then Problems beside Traffic and Hosts (one column under 1180px).
+- **Overview**: one line (requests, failed, and a smaller last updated with Refresh beside it), then Problems beside Traffic and Hosts (one column under 1180px).
 - **Log**: the table above, request and response side by side below.
 - **Status bar**: the keys, and which requests are in view.
 - Under 900px the sidebar lies over the page and starts closed. Under 640px request and response stack.

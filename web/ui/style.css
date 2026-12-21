@@ -425,8 +425,11 @@ body[data-view="overview"] #detail { display: none !important; }
   padding: 16px;
   border-bottom: 1px solid var(--line);
 }
-.verdict { flex: 1; min-width: 30ch; max-width: 92ch; font-size: 1.125rem; line-height: 1.4; letter-spacing: -0.012em; }
+.summary { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.verdict { font-size: 1.125rem; line-height: 1.4; letter-spacing: -0.012em; }
 .verdict strong { font-weight: 650; }
+.verdict .dim { color: var(--secondary); }
+.verdict .updated { color: var(--secondary); font-size: 0.8125rem; letter-spacing: 0; }
 
 .overview-body { display: grid; flex: 1; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 .side { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); }
@@ -701,7 +704,7 @@ body[data-view="overview"] #detail { display: none !important; }
   .half + .half { border-top: 1px solid var(--line); border-left: 0; }
   .panel { overflow: visible; }
   .verdict-card { flex-direction: column; align-items: stretch; }
-  .verdict { min-width: 0; font-size: 1rem; }
+  .verdict { font-size: 1rem; }
   /* Each problem takes two lines: what and when, then the whole endpoint. */
   .problem {
     grid-template-columns: 11ch minmax(0, 1fr) 6ch 4ch;

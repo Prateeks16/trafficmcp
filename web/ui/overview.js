@@ -1,5 +1,5 @@
 // The Overview: a summary of the requests that match the filter, in a time
-// window. It answers "is anything broken?" first: one sentence, then the
+// window. It answers "is anything broken?" first: one line, then the
 // problems grouped by endpoint, the traffic over time, and the hosts.
 //
 // Everything is worked out in the page, from the rows that the table already
@@ -42,7 +42,7 @@ export class Overview {
     this.allHosts = false;
     this.rows = [];
     this.total = 0;
-    this.filtered = false;
+    this.updated = 0;
     this.timer = null;
 
     this.windowButtons = [...document.querySelectorAll('[data-window]')];
@@ -63,11 +63,12 @@ export class Overview {
     });
   }
 
-  // update gets the rows that match the filter, and the count of all rows.
-  update(rows, total, filtered) {
+  // update gets the rows that match the filter, the count of all rows, and when
+  // the page last got something from the server.
+  update(rows, total, updated) {
     this.rows = rows;
     this.total = total;
-    this.filtered = filtered;
+    this.updated = updated;
     this.planRender();
   }
 
@@ -107,7 +108,7 @@ export class Overview {
 
     const now = Date.now();
     const stats = summarize(this.rows, this.windowMS, now);
-    this.parts.verdict.replaceChildren(...verdict(stats, this.windowMS, this.filtered, now));
+    this.parts.verdict.replaceChildren(...verdict(stats, this.updated, now));
     this.renderProblems(stats, now);
     this.renderTimeline(stats);
     this.renderMix(stats);
@@ -169,7 +170,7 @@ export class Overview {
       ['3xx', stats.classes[3], 'mix-3xx'],
       ['4xx', stats.client, 'mix-4xx'],
       ['5xx', stats.classes[5], 'mix-5xx'],
-      ['failed', stats.failed, 'mix-failed'],
+      ['no answer', stats.failed, 'mix-failed'],
     ];
     if (stats.classes[1] > 0) parts.unshift(['1xx', stats.classes[1], 'mix-3xx']);
     this.parts.mix.replaceChildren(...parts.filter(([, n]) => n > 0).map(([, n, kind]) => {
@@ -246,7 +247,7 @@ function summarize(rows, windowMS, now) {
 
   const stats = {
     from, bucketMS, buckets, count: 0, client: 0, server: 0, failed: 0,
-    classes: [0, 0, 0, 0, 0, 0], groups: [], hosts: [], durations: [], slowest: null, newest: 0,
+    classes: [0, 0, 0, 0, 0, 0], groups: [], hosts: [], durations: [], slowest: null,
   };
   const groups = new Map();
   const hosts = new Map();
@@ -254,7 +255,6 @@ function summarize(rows, windowMS, now) {
 
   for (const row of rows) {
     const known = row.start_ms > 0;
-    if (known && row.start_ms > stats.newest) stats.newest = row.start_ms;
     if (windowMS && (!known || row.start_ms < from)) continue;
     if (row.tunnel_reason) continue; // a tunnel has no status to count
 
@@ -331,31 +331,22 @@ function summarize(rows, windowMS, now) {
   return stats;
 }
 
-// verdict is the first sentence: how many requests, and what went wrong.
-function verdict(stats, windowMS, filtered, now) {
-  const when = windowMS ? `Last ${span(windowMS)}` : 'Everything captured';
-  const scope = filtered ? `${when}, matching the filter: ` : `${when}: `;
-  if (stats.count === 0) {
-    const newest = stats.newest ? ` The newest request is ${ago(stats.newest, now)} old.` : '';
-    return [scope, 'no requests.', newest];
-  }
-  const out = [scope, element('strong', '', `${stats.count.toLocaleString('en')} ${plural(stats.count, 'request')}`)];
-  const wrong = stats.client + stats.server;
-  if (wrong === 0) {
-    out.push(', ', element('strong', '', 'nothing went wrong'), '.');
-    return out;
-  }
-  const percent = Math.round((wrong / stats.count) * 100);
-  out.push(`; ${wrong.toLocaleString('en')} went wrong (${percent || '<1'}%): `);
-  const parts = [];
-  if (stats.failed) parts.push(element('strong', 'status-failed', `${stats.failed} failed`));
-  const fiveXX = stats.server - stats.failed;
-  if (fiveXX) parts.push(element('strong', 'status-5xx', `${fiveXX} ${plural(fiveXX, 'server error')}`));
-  if (stats.client) parts.push(element('strong', 'status-4xx', `${stats.client} ${plural(stats.client, 'client error')}`));
-  parts.forEach((part, i) => out.push(i === 0 ? '' : i === parts.length - 1 ? ' and ' : ', ', part));
-  const latest = stats.groups.reduce((max, g) => Math.max(max, g.last), 0);
-  out.push(latest ? `. The latest ${ago(latest, now)} ago.` : '.');
-  return out;
+// verdict is the first line: how many requests, how many failed, and how old
+// the page is. Here every 4xx, 5xx and missing answer counts as failed.
+function verdict(stats, updated, now) {
+  const failed = stats.client + stats.server;
+  const colour = stats.server ? 'status-5xx' : stats.client ? 'status-4xx' : '';
+  return [
+    element('strong', '', `${stats.count.toLocaleString('en')} ${plural(stats.count, 'request')}`),
+    dot(),
+    element('strong', colour, `${failed.toLocaleString('en')} failed`),
+    dot(),
+    element('span', 'updated', now - updated < 5000 ? 'updated just now' : `updated ${ago(updated, now)} ago`),
+  ];
+}
+
+function dot() {
+  return element('span', 'dim', ' · ');
 }
 
 function bar(kind, count, peak) {
