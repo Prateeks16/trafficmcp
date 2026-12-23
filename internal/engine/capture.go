@@ -35,6 +35,18 @@ type capture struct {
 
 func (c *capture) Requestheaders(f *proxy.Flow) {
 	f.Stream = f.Request.Raw().ContentLength > store.SpillThreshold
+	if !f.ConnContext.ClientConn.Tls {
+		// For plain HTTP, go-mitmproxy keeps one server connection per client
+		// connection and sends every request of that client over it, without
+		// comparing hosts. Clients keep their proxy connection open between
+		// requests, so the next one can be for another server. And when that
+		// server goes away, go-mitmproxy stops reading from the client, which
+		// fails the client's next request. Its shared client keeps a pool of
+		// connections per server instead, like any other HTTP client.
+		// (Decrypted HTTPS runs inside a CONNECT tunnel to one server, so it
+		// is not affected.)
+		f.UseSeparateClient = true
+	}
 }
 
 func (c *capture) Responseheaders(f *proxy.Flow) {
@@ -135,8 +147,12 @@ func newSession(f *proxy.Flow) store.Session {
 		Decrypted:     f.ConnContext.ClientConn.Tls,
 	}
 	s.Connection = f.ConnContext.ClientConn.Id.String()
-	if upstream := f.ConnContext.ServerConn; upstream != nil && upstream.Conn != nil {
+	if upstream := f.ConnContext.ServerConn; upstream != nil && upstream.Conn != nil && !f.UseSeparateClient {
 		s.ServerIP, _, _ = net.SplitHostPort(upstream.Conn.RemoteAddr().String())
+	} else if ip := net.ParseIP(f.Request.URL.Hostname()); ip != nil {
+		// The shared client does not say which address it connected to, but
+		// a URL that names an IP address leaves no choice.
+		s.ServerIP = ip.String()
 	}
 	if f.Response != nil { // nil if the server never answered
 		s.Status = f.Response.StatusCode

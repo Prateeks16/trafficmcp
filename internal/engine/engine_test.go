@@ -3,10 +3,12 @@ package engine
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"strings"
@@ -289,5 +291,86 @@ func TestEventStream(t *testing.T) {
 					got.Status, got.ResponseBody, got.Error, tt.wantBody, tt.wantError)
 			}
 		})
+	}
+}
+
+// A client keeps its connection to the proxy open and sends the next request
+// over it, also when that request is for another server. Each request must
+// reach the server it names, whether or not the earlier server still runs.
+func TestKeptConnectionFollowsTheHost(t *testing.T) {
+	named := func(name string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, name)
+		}))
+	}
+	first, second, third := named("first"), named("second"), named("third")
+	defer third.Close()
+	_, client := startProxy(t, false)
+
+	reused := 0
+	get := func(server *httptest.Server) string {
+		t.Helper()
+		trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				reused++
+			}
+		}}
+		request, err := http.NewRequest(http.MethodGet, server.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := client.Do(request.WithContext(httptrace.WithClientTrace(request.Context(), trace)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return fmt.Sprintf("%d %s", res.StatusCode, body)
+	}
+
+	for _, step := range []struct {
+		server *httptest.Server
+		want   string
+	}{{first, "200 first"}, {second, "200 second"}, {first, "200 first"}} {
+		if got := get(step.server); got != step.want {
+			t.Errorf("GET %s = %q, want %q", step.server.URL, got, step.want)
+		}
+	}
+	if reused == 0 {
+		t.Fatal("the client never reused its proxy connection, so the test proves nothing")
+	}
+
+	// A server stops: the one that was asked last, and then the one that was
+	// asked first. A restarted program comes back on another port.
+	second.Close()
+	if got, want := get(third), "200 third"; got != want {
+		t.Errorf("after a server stopped, GET %s = %q, want %q", third.URL, got, want)
+	}
+	first.Close()
+	if got, want := get(third), "200 third"; got != want {
+		t.Errorf("after the first server stopped, GET %s = %q, want %q", third.URL, got, want)
+	}
+}
+
+// The engine reaches into go-mitmproxy's unexported fields to tune its shared
+// client. This fails if a new go-mitmproxy version moves them.
+func TestSharedClientIsTuned(t *testing.T) {
+	authority, err := ca.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.NewWithDisk(t.TempDir(), store.DefaultMaxBodyBytes, store.DefaultMaxDisk)
+	defer st.Close()
+	engine, err := New(Options{CA: authority, Store: st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	transport, err := sharedTransport(engine.proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if transport.MaxIdleConnsPerHost != keepIdlePerServer {
+		t.Errorf("MaxIdleConnsPerHost = %d, want %d", transport.MaxIdleConnsPerHost, keepIdlePerServer)
 	}
 }

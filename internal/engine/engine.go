@@ -48,6 +48,9 @@ func New(opts Options) (*Engine, error) {
 	// By default, go-mitmproxy obeys HTTP_PROXY and HTTPS_PROXY. Those often
 	// point at this very proxy, which would then call itself without end.
 	p.SetUpstreamProxy(func(*http.Request) (*url.URL, error) { return nil, nil })
+	if err := tuneSharedClient(p); err != nil {
+		return nil, err
+	}
 	tunnels := newTunnels(opts.Store, opts.Passthrough)
 	tunnels.noAuto = opts.NoAutoPassthrough
 	p.SetAuthProxy(tunnels.handle)
