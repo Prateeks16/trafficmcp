@@ -1,0 +1,10 @@
+{
+  "id": "depot-buy",
+  "app": "depot",
+  "title": "The supplier gets empty orders",
+  "difficulty": "medium",
+  "group": "hidden-cause",
+  "hide_tests": [
+    "TestBuyOrdersTheWholeCart"
+  ]
+}

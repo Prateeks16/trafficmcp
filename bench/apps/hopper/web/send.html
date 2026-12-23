@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hopper: send files</title>
+  <meta name="description" content="Send big files live. No account, no file storage.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/qr.js" defer></script>
+  <script src="/static/zip.js" defer></script>
+  <script src="/static/crypt.js" defer></script>
+  <script src="/static/send.js" defer></script>
+</head>
+<body data-encrypt="{{.Encrypt}}" data-link-base="{{.LinkBase}}">
+  <header>
+    <h1>Hopper</h1>
+    <p>Send big files live. No account, no file storage.</p>
+    {{- if not .Encrypt}}
+    <p class="hint">Home network mode: the receiver must be on the same Wi-Fi. Files are not encrypted, so use a network you trust.</p>
+    {{- end}}
+  </header>
+
+  <main>
+    <noscript><p class="card">Hopper needs JavaScript to send files. Please turn it on and reload.</p></noscript>
+
+    <section id="pick" class="card">
+      <div id="drop-zone" class="drop-zone">
+        <input id="file-input" type="file" multiple hidden>
+        <input id="folder-input" type="file" webkitdirectory hidden>
+        <div class="buttons">
+          <button id="choose-files" type="button" class="button">Choose files</button>
+          <button id="choose-folder" type="button" class="button secondary" hidden>Choose a folder</button>
+        </div>
+        <span id="drop-hint" class="drop-hint" role="status">or drop files or folders here</span>
+      </div>
+      <p id="pick-problem" class="problem" role="alert" hidden></p>
+    </section>
+
+    <!-- Then: share the link and watch it go. send.js shows and hides the parts. -->
+    <section id="transfer" class="card" hidden>
+      <p class="file">
+        <strong id="file-name"></strong>
+        <span id="file-size"></span>
+      </p>
+
+      <div id="share">
+        <label for="link">Send this link to the other person</label>
+        <input id="link" type="text" readonly>
+        <div class="buttons">
+          <button id="copy" type="button" class="button">Copy link</button>
+          <button id="share-button" type="button" class="button secondary" hidden>Share</button>
+        </div>
+        <div id="share-qr" hidden>
+          <button id="qr-toggle" type="button" class="button secondary" aria-expanded="false" aria-controls="qr-panel">Show QR code</button>
+          <div id="qr-panel">
+            <div id="qr-image"></div>
+            <p class="hint">Scan with your phone's camera to open the link.</p>
+          </div>
+        </div>
+      </div>
+
+      <p id="state" class="state" role="status"></p>
+
+      <div id="progress" hidden>
+        <progress id="bar" max="100" value="0" aria-label="Upload progress"></progress>
+        <p class="numbers"><span id="amount"></span> <span id="speed"></span></p>
+      </div>
+
+      <p id="keep-open" class="hint">Keep this tab open so the upload can resume automatically if your connection drops.</p>
+
+      <div class="buttons">
+        <button id="again" type="button" class="button" hidden>Send again with a new link</button>
+        <button id="another" type="button" class="button secondary" hidden>Choose more files</button>
+        <button id="cancel" type="button" class="button secondary">Cancel</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

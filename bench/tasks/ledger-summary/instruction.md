@@ -1,0 +1,1 @@
+`ledger summary` takes about 6 seconds for our 57 orders, and the shop platform's team says it makes far too many requests (they bill us per request). It has to finish in under 2 seconds and make no more than a handful of requests.

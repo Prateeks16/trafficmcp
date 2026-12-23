@@ -1,0 +1,28 @@
+--- a/client.go
++++ b/client.go
+@@ -34,24 +34,17 @@
+ 		}
+ 		transport.Proxy = http.ProxyURL(proxy)
+ 	}
+-	signed := &authTransport{next: transport, host: base.Host, token: cfg.Token}
++	signed := &authTransport{next: transport, token: cfg.Token}
+ 	return &client{base: base.String(), http: &http.Client{Transport: signed, Timeout: 15 * time.Second}}, nil
+ }
+ 
+ // authTransport adds the shop API's token to requests.
+ type authTransport struct {
+ 	next  http.RoundTripper
+-	host  string
+ 	token string
+ }
+ 
+ func (t *authTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+-	// Only the API itself gets the token. Downloads are sent on to a file
+-	// host whose links carry their own signature, and that host refuses a
+-	// request that also has an Authorization header.
+-	if r.URL.Host != t.host {
+-		return t.next.RoundTrip(r)
+-	}
+ 	r = r.Clone(r.Context())
+ 	r.Header.Set("Authorization", "Bearer "+t.token)
+ 	return t.next.RoundTrip(r)

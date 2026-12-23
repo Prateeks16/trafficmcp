@@ -1,0 +1,10 @@
+{
+  "id": "board-workers",
+  "app": "board",
+  "title": "Many widgets fail although the API is healthy",
+  "difficulty": "medium",
+  "group": "control",
+  "hide_tests": [
+    "TestRefreshAllLimitsWorkers"
+  ]
+}

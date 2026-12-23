@@ -1,0 +1,12 @@
+diff --git a/relay/relay.go b/relay/relay.go
+--- a/relay/relay.go
++++ b/relay/relay.go
+@@ -346,7 +346,7 @@
+ 	}
+ 	name := encryptedFileName
+ 	if meta == "" {
+-		name = safeFileName(r.URL.Query().Get("name"))
++		name = safeFileName(r.URL.Query().Get("filename"))
+ 	}
+ 	attempt := newUploadAttempt()
+ 	t := &transfer{

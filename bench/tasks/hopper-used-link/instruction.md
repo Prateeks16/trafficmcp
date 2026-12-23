@@ -1,0 +1,1 @@
+We run Hopper as a public server with `-internet -state-file`. A link must work only once. That holds until we redeploy: after a restart, a link that was already used accepts a new upload instead of refusing it.

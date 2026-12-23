@@ -1,0 +1,11 @@
+{
+  "id": "hopper-filename",
+  "app": "hopper",
+  "title": "Received files are saved as \"download\"",
+  "difficulty": "easy",
+  "group": "control",
+  "hide_tests": [
+    "TestReceivePageDoesNotClaim",
+    "TestFileNameIsMadeSafe"
+  ]
+}

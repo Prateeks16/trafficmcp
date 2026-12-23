@@ -1,0 +1,12 @@
+diff --git a/client.go b/client.go
+--- a/client.go
++++ b/client.go
+@@ -38,7 +38,7 @@
+ func (c *client) Login(ctx context.Context, user string) error {
+ 	body, _ := json.Marshal(map[string]string{"user": user})
+ 	var reply struct {
+-		Token string `json:"token"`
++		Token string `json:"access_token"`
+ 	}
+ 	if err := c.call(ctx, http.MethodPost, "/login", body, &reply); err != nil {
+ 		return fmt.Errorf("login: %w", err)

@@ -1,0 +1,35 @@
+--- a/catalogue.go
++++ b/catalogue.go
+@@ -47,13 +47,10 @@
+ 		var reply struct {
+ 			Weight struct {
+ 				Value float64 `json:"value"`
+-				Unit  string  `json:"unit"`
+ 			} `json:"weight"`
+ 		}
+-		if err := c.call(ctx, http.MethodGet, "/products/"+url.PathEscape(sku), nil, &reply); err != nil {
+-			return 0, err
+-		}
+-		return inGrams(reply.Weight.Value, reply.Weight.Unit)
++		err := c.call(ctx, http.MethodGet, "/products/"+url.PathEscape(sku), nil, &reply)
++		return reply.Weight.Value, err
+ 	})
+ 	if err != nil {
+ 		return err
+@@ -65,16 +62,3 @@
+ 	_, err = fmt.Fprintf(out, "%d products, %.1f kg\n", len(skus), grams/1000)
+ 	return err
+ }
+-
+-// inGrams converts a weight. Suppliers enter weights in the unit they use.
+-func inGrams(value float64, unit string) (float64, error) {
+-	switch unit {
+-	case "g":
+-		return value, nil
+-	case "kg":
+-		return value * 1000, nil
+-	case "lb":
+-		return value * 453.59237, nil
+-	}
+-	return 0, fmt.Errorf("unknown unit of weight %q", unit)
+-}

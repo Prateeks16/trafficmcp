@@ -1,0 +1,1 @@
+We run Hopper as a public server (`-internet`). A large office shares one IP address, so it sometimes hits the rate limit. That is expected, but our client app then gives up for good instead of waiting and trying again, as it does with other servers.

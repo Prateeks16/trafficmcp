@@ -1,0 +1,1 @@
+Since the shop platform's update last week, the order export from `ledger export` is wrong: the CSV has 1,000 rows, and the same 20 orders appear in it over and over. The shop has 57 orders, and the platform's dashboard shows all of them.

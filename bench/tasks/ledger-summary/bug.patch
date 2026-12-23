@@ -1,0 +1,59 @@
+--- a/orders.go
++++ b/orders.go
+@@ -25,18 +25,14 @@
+ 
+ const pageSize = 20
+ 
+-// listOrders returns every order. With lines set, each order comes with its
+-// lines; otherwise Lines is empty.
+-func (c *client) listOrders(ctx context.Context, lines bool) ([]order, error) {
++// listOrders returns every order, without its lines.
++func (c *client) listOrders(ctx context.Context) ([]order, error) {
+ 	var all []order
+ 	after := ""
+ 	for {
+ 		query := url.Values{"limit": {strconv.Itoa(pageSize)}}
+ 		if after != "" {
+ 			query.Set("after", after)
+-		}
+-		if lines {
+-			query.Set("expand", "lines")
+ 		}
+ 		var page struct {
+ 			Data   []order `json:"data"`
+@@ -65,7 +61,7 @@
+ }
+ 
+ func exportOrders(ctx context.Context, c *client, out io.Writer) error {
+-	orders, err := c.listOrders(ctx, false)
++	orders, err := c.listOrders(ctx)
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -79,9 +75,14 @@
+ }
+ 
+ func printSummary(ctx context.Context, c *client, out io.Writer) error {
+-	orders, err := c.listOrders(ctx, true)
++	orders, err := c.listOrders(ctx)
+ 	if err != nil {
+ 		return err
++	}
++	for i, o := range orders {
++		if orders[i], err = c.getOrder(ctx, o.ID); err != nil {
++			return err
++		}
+ 	}
+ 	items, revenue := totals(orders)
+ 	_, err = fmt.Fprintf(out, "orders: %d, items: %d, revenue: %s\n", len(orders), items, money(revenue))
+--- a/charges.go
++++ b/charges.go
+@@ -13,7 +13,7 @@
+ const chargeTimeout = time.Second
+ 
+ func chargeUnpaid(ctx context.Context, c *client, out io.Writer) error {
+-	orders, err := c.listOrders(ctx, false)
++	orders, err := c.listOrders(ctx)
+ 	if err != nil {
+ 		return err
+ 	}

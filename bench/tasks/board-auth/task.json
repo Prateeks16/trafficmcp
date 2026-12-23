@@ -1,0 +1,11 @@
+{
+  "id": "board-auth",
+  "app": "board",
+  "title": "The board fails right after signing in",
+  "difficulty": "easy",
+  "group": "control",
+  "hide_tests": [
+    "TestLoginSendsToken",
+    "TestRun"
+  ]
+}

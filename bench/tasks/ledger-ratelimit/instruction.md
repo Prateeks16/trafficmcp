@@ -1,0 +1,1 @@
+The nightly stock sync (`ledger sync`) fails partway, with "rejected by the stock service" for some products. The warehouse has also written to us: during our sync we keep sending requests after their service has told us to slow down, and they will block our API key if this goes on.

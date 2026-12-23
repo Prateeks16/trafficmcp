@@ -1,0 +1,15 @@
+--- a/charges.go
++++ b/charges.go
+@@ -34,11 +34,7 @@
+ // charge asks the payment service to charge an order's total.
+ func (c *client) charge(ctx context.Context, o order) error {
+ 	body, _ := json.Marshal(map[string]int{"order_id": o.ID, "amount_cents": o.TotalCents})
+-	// do may send the charge more than once. The same key on every try lets
+-	// the payment service see that it is the same charge.
+-	header := http.Header{}
+-	header.Set("Idempotency-Key", fmt.Sprintf("order-%d", o.ID))
+-	res, err := c.do(ctx, request{method: http.MethodPost, path: "/charges", body: body, header: header, timeout: chargeTimeout})
++	res, err := c.do(ctx, request{method: http.MethodPost, path: "/charges", body: body, timeout: chargeTimeout})
+ 	if err != nil {
+ 		return fmt.Errorf("charging order %d: %w", o.ID, err)
+ 	}

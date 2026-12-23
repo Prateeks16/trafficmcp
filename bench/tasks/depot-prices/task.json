@@ -1,0 +1,10 @@
+{
+  "id": "depot-prices",
+  "app": "depot",
+  "title": "Every price is billed twice",
+  "difficulty": "hard",
+  "group": "hidden-cause",
+  "hide_tests": [
+    "TestPricesTakeOneRequestEach"
+  ]
+}

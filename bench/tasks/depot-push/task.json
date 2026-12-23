@@ -1,0 +1,10 @@
+{
+  "id": "depot-push",
+  "app": "depot",
+  "title": "Some counted quantities never arrive",
+  "difficulty": "medium",
+  "group": "hidden-cause",
+  "hide_tests": [
+    "TestPushSendsLockedProductsAgain"
+  ]
+}

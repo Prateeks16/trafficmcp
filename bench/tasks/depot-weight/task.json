@@ -1,0 +1,10 @@
+{
+  "id": "depot-weight",
+  "app": "depot",
+  "title": "The catalogue weighs too little",
+  "difficulty": "medium",
+  "group": "hidden-cause",
+  "hide_tests": [
+    "TestWeightMindsTheUnit"
+  ]
+}

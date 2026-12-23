@@ -1,0 +1,10 @@
+{
+  "id": "hopper-head",
+  "app": "hopper",
+  "title": "Links shared in a chat app are dead",
+  "difficulty": "medium",
+  "group": "control",
+  "hide_tests": [
+    "TestHeadDoesNotClaimTransfer"
+  ]
+}

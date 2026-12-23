@@ -1,0 +1,10 @@
+{
+  "id": "ledger-charset",
+  "app": "ledger",
+  "title": "Customer names with accents are garbled",
+  "difficulty": "easy",
+  "group": "traffic",
+  "hide_tests": [
+    "TestCustomersUseTheirCharset"
+  ]
+}

@@ -1,0 +1,12 @@
+diff --git a/relay/options.go b/relay/options.go
+--- a/relay/options.go
++++ b/relay/options.go
+@@ -129,7 +129,7 @@
+ 	if retry == 0 {
+ 		return true
+ 	}
+-	seconds := (retry + time.Second - 1) / time.Second // round up
++	seconds := (retry + time.Millisecond - 1) / time.Millisecond // round up
+ 	w.Header().Set("Retry-After", strconv.FormatInt(int64(seconds), 10))
+ 	w.Header().Set("Cache-Control", "no-store")
+ 	if r.Method == http.MethodPut {

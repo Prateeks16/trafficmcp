@@ -1,0 +1,10 @@
+{
+  "id": "ledger-pagination",
+  "app": "ledger",
+  "title": "The order export repeats the same orders",
+  "difficulty": "medium",
+  "group": "traffic",
+  "hide_tests": [
+    "TestListOrdersFollowsPaging"
+  ]
+}

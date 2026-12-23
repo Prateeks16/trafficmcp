@@ -1,0 +1,66 @@
+--- a/stock.go
++++ b/stock.go
+@@ -7,7 +7,6 @@
+ 	"net/http"
+ 	"net/url"
+ 	"slices"
+-	"time"
+ )
+ 
+ func printStock(ctx context.Context, c *client, out io.Writer) error {
+@@ -37,10 +36,7 @@
+ 	Quantity int    `json:"quantity"`
+ }
+ 
+-const (
+-	batchSize     = 25 // the most the stock service takes in one request
+-	maxBatchTries = 20
+-)
++const batchSize = 25 // the most the stock service takes in one request
+ 
+ func pushStock(ctx context.Context, c *client, out io.Writer, rows [][]string) error {
+ 	items, err := quantities(rows)
+@@ -57,41 +53,7 @@
+ 	return err
+ }
+ 
+-// pushBatch stores a batch of quantities. The service answers for each
+-// product on its own: one that is being counted is locked for a moment and has
+-// to be sent again.
++// pushBatch stores a batch of quantities.
+ func (c *client) pushBatch(ctx context.Context, batch []quantity) error {
+-	for try := 1; ; try++ {
+-		var reply struct {
+-			Results []struct {
+-				SKU     string `json:"sku"`
+-				Status  string `json:"status"`
+-				RetryMS int    `json:"retry_in_ms"`
+-			} `json:"results"`
+-		}
+-		if err := c.call(ctx, http.MethodPost, "/stock/batch", map[string]any{"items": batch}, &reply); err != nil {
+-			return err
+-		}
+-		wait := 0
+-		var again []quantity
+-		for _, r := range reply.Results {
+-			if r.Status == "stored" {
+-				continue
+-			}
+-			wait = max(wait, r.RetryMS)
+-			for _, item := range batch {
+-				if item.SKU == r.SKU {
+-					again = append(again, item)
+-				}
+-			}
+-		}
+-		if len(again) == 0 {
+-			return nil
+-		}
+-		if try == maxBatchTries {
+-			return fmt.Errorf("%d quantities were not stored, the first for %s", len(again), again[0].SKU)
+-		}
+-		time.Sleep(time.Duration(wait) * time.Millisecond)
+-		batch = again
+-	}
++	return c.call(ctx, http.MethodPost, "/stock/batch", map[string]any{"items": batch}, nil)
+ }

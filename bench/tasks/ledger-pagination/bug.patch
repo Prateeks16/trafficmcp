@@ -1,0 +1,51 @@
+--- a/orders.go
++++ b/orders.go
+@@ -23,36 +23,32 @@
+ 	PriceCents int    `json:"price_cents"`
+ }
+ 
+-const pageSize = 20
++const (
++	pageSize = 20
++	maxPages = 50 // a safety stop
++)
+ 
+ // listOrders returns every order. With lines set, each order comes with its
+ // lines; otherwise Lines is empty.
+ func (c *client) listOrders(ctx context.Context, lines bool) ([]order, error) {
+ 	var all []order
+-	after := ""
+-	for {
+-		query := url.Values{"limit": {strconv.Itoa(pageSize)}}
+-		if after != "" {
+-			query.Set("after", after)
+-		}
++	for page := 1; page <= maxPages; page++ {
++		query := url.Values{"limit": {strconv.Itoa(pageSize)}, "page": {strconv.Itoa(page)}}
+ 		if lines {
+ 			query.Set("expand", "lines")
+ 		}
+-		var page struct {
+-			Data   []order `json:"data"`
+-			Paging struct {
+-				After string `json:"after"` // empty on the last page
+-			} `json:"paging"`
++		var reply struct {
++			Data []order `json:"data"`
+ 		}
+-		if err := c.getJSON(ctx, "/orders?"+query.Encode(), &page); err != nil {
++		if err := c.getJSON(ctx, "/orders?"+query.Encode(), &reply); err != nil {
+ 			return nil, fmt.Errorf("listing orders: %w", err)
+ 		}
+-		all = append(all, page.Data...)
+-		if page.Paging.After == "" {
++		all = append(all, reply.Data...)
++		if len(reply.Data) < pageSize { // the last page
+ 			return all, nil
+ 		}
+-		after = page.Paging.After
+ 	}
++	return all, nil
+ }
+ 
+ // getOrder returns one order with its lines.

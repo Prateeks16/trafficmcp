@@ -1,0 +1,14 @@
+diff --git a/refresh.go b/refresh.go
+--- a/refresh.go
++++ b/refresh.go
+@@ -9,9 +9,9 @@
+ // returns one error (or nil) per widget, in order.
+ func refreshAll(ctx context.Context, widgets []string, workers int, fetch func(context.Context, string) error) []error {
+ 	errs := make([]error, len(widgets))
+-	free := make(chan struct{}, workers) // one slot per worker
+ 	var wg sync.WaitGroup
+ 	for i, widget := range widgets {
++		free := make(chan struct{}, workers) // one slot per worker
+ 		free <- struct{}{} // wait for a free slot
+ 		wg.Add(1)
+ 		go func() {

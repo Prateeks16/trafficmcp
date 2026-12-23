@@ -1,0 +1,1 @@
+`ledger report` stopped working after the shop platform moved its reports to new storage. It now fails with "report download failed: 400 Bad Request". The report itself exists: we can open it in the platform's dashboard.

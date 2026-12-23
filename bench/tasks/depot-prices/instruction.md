@@ -1,0 +1,1 @@
+The price service bills us per request, and its bill shows about twice as many requests as we have products. `depot prices` prints the right prices, and as far as we can tell it looks each one up once.

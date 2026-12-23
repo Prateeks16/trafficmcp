@@ -1,0 +1,11 @@
+--- a/shipping.go
++++ b/shipping.go
+@@ -25,7 +25,7 @@
+ 		var label struct {
+ 			Tracking string `json:"tracking"`
+ 		}
+-		if err := c.call(ctx, http.MethodPost, "/v2/shipments", p, &label); err != nil {
++		if err := c.call(ctx, http.MethodPost, "/shipments", p, &label); err != nil {
+ 			return fmt.Errorf("order %s: %w", p.Order, err)
+ 		}
+ 		fmt.Fprintf(out, "order %s: tracking number %s\n", p.Order, label.Tracking)

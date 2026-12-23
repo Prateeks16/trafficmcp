@@ -1,0 +1,10 @@
+{
+  "id": "ledger-ratelimit",
+  "app": "ledger",
+  "title": "The stock sync fails and the warehouse complains",
+  "difficulty": "medium",
+  "group": "traffic",
+  "hide_tests": [
+    "TestSyncWaitsWhenAskedToSlowDown"
+  ]
+}

@@ -1,0 +1,24 @@
+--- a/client.go
++++ b/client.go
+@@ -8,7 +8,6 @@
+ 	"fmt"
+ 	"io"
+ 	"net/http"
+-	"net/http/cookiejar"
+ 	"net/url"
+ 	"strings"
+ 	"sync"
+@@ -38,12 +37,7 @@
+ 		}
+ 		transport.Proxy = http.ProxyURL(address)
+ 	}
+-	// The supplier keeps the cart in a cookie.
+-	jar, err := cookiejar.New(nil)
+-	if err != nil {
+-		return nil, err
+-	}
+-	return &client{base: base.String(), token: token, http: &http.Client{Transport: transport, Timeout: 15 * time.Second, Jar: jar}}, nil
++	return &client{base: base.String(), token: token, http: &http.Client{Transport: transport, Timeout: 15 * time.Second}}, nil
+ }
+ 
+ // call sends one request with in as its JSON body, unless in is nil, and

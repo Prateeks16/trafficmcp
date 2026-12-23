@@ -1,0 +1,10 @@
+{
+  "id": "depot-labels",
+  "app": "depot",
+  "title": "Labels are created, but the carrier has no parcels",
+  "difficulty": "hard",
+  "group": "hidden-cause",
+  "hide_tests": [
+    "TestLabelsReachTheCarrier"
+  ]
+}

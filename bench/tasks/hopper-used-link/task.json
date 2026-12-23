@@ -1,0 +1,12 @@
+{
+  "id": "hopper-used-link",
+  "app": "hopper",
+  "title": "Used links work again after a restart",
+  "difficulty": "hard",
+  "group": "control",
+  "hide_tests": [
+    "TestUsedLinkSurvivesRestart",
+    "TestLoadCompactsUsedLinks",
+    "TestRestoredLinkExpiresAtSavedTime"
+  ]
+}

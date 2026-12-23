@@ -7,3 +7,10 @@
 *.test
 *.out
 coverage.*
+
+# Benchmark: built programs, task output and run results
+/bench/.cache/
+/bench/apps/*/.bin/
+/bench/apps/*/logs/
+/bench/apps/*/.data/
+/bench/results/

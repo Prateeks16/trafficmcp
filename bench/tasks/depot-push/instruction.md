@@ -1,0 +1,1 @@
+After each stock count we send 600 quantities with `depot push`. It says it sent all of them, but afterwards a handful of products have no new quantity in the stock service. If we push the file again a little later, they are right.

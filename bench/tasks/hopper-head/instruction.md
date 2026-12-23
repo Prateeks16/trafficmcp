@@ -1,0 +1,1 @@
+Since the last update, Hopper links that people paste into our team chat are dead: the receiver opens the link and gets "no sender is waiting with this ID", although the sender's page is still open and waiting. The same link typed into a browser by hand works.

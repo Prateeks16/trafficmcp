@@ -1,0 +1,11 @@
+--- a/client.go
++++ b/client.go
+@@ -65,8 +65,6 @@
+ 	if in != nil {
+ 		req.Header.Set("Content-Type", "application/json")
+ 	}
+-	// The services' cache can be a day old. Always ask for the current answer.
+-	req.Header.Set("Cache-Control", "no-cache")
+ 	res, err := c.http.Do(req)
+ 	if err != nil {
+ 		return err

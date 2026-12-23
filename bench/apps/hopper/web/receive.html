@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{{if .Meta}}Encrypted download{{else}}{{.Name}}{{end}} - Hopper</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  {{if .Meta}}<script src="/static/crypt.js" defer></script>
+  <script src="/static/download.js" defer></script>{{end}}
+  <script src="/static/receive.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Hopper</h1>
+    <p>Send big files live. No account, no file storage.</p>
+  </header>
+
+  <main>
+    {{if .Meta}}
+    <!-- receive.js decrypts the file details with the key after # in the
+         address, which the server never sees, then fills in this card. -->
+    <section class="card" id="encrypted" data-id="{{.ID}}" data-meta="{{.Meta}}">
+      <div id="details" hidden>
+        <p>Someone is sending you a file:</p>
+        <p class="file">
+          <strong id="file-name"></strong>
+          <span id="file-size"></span>
+        </p>
+        <div class="buttons">
+          <button id="download" type="button" class="button">Download</button>
+        </div>
+        <div id="progress" hidden>
+          <progress id="bar" max="100" value="0" aria-label="Download progress"></progress>
+          <p class="numbers" id="amount"></p>
+        </div>
+      </div>
+      <p id="note" class="hint" role="status">Opening encrypted link…</p>
+      <noscript><p class="problem">Encrypted files are decrypted in your browser, so this page needs JavaScript.</p></noscript>
+    </section>
+    {{else}}
+    <section class="card">
+      <p>Someone is sending you a file:</p>
+      <p class="file">
+        <strong>{{.Name}}</strong>
+        <span>{{.Size}}</span>
+      </p>
+      <div class="buttons">
+        <a id="download" class="button" href="/d/{{.ID}}" rel="nofollow">Download</a>
+      </div>
+      <p id="note" class="hint" role="status">{{if .Resumable}}If the download fails, press Resume in your browser's downloads while the sender's tab is open.{{else}}Keep the sender's upload running until the download finishes.{{end}}</p>
+    </section>
+    {{end}}
+  </main>
+</body>
+</html>

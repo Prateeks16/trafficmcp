@@ -1,0 +1,18 @@
+diff --git a/relay/relay.go b/relay/relay.go
+--- a/relay/relay.go
++++ b/relay/relay.go
+@@ -478,14 +478,6 @@
+ 	// any reply, good or bad, to answer a later request with.
+ 	w.Header().Set("Cache-Control", "no-store")
+ 
+-	// A "GET" route also matches HEAD, which asks for the headers only. That
+-	// must not use up the transfer, so refuse it.
+-	if r.Method != http.MethodGet {
+-		w.Header().Set("Allow", http.MethodGet)
+-		http.Error(w, "use GET to download", http.StatusMethodNotAllowed)
+-		return
+-	}
+-
+ 	// In HTTP/1.0, the end of a file of unknown size is marked only by closing
+ 	// the connection. A broken transfer closes it too, so the receiver could
+ 	// not tell half a file from a whole one. Refuse before taking the transfer.

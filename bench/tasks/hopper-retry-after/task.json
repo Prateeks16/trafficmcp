@@ -1,0 +1,10 @@
+{
+  "id": "hopper-retry-after",
+  "app": "hopper",
+  "title": "Clients give up instead of waiting out the rate limit",
+  "difficulty": "medium",
+  "group": "control",
+  "hide_tests": [
+    "TestRequestLimitsAndHealth"
+  ]
+}

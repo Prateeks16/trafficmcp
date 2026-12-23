@@ -305,6 +305,10 @@ Masking goes by names and known patterns, so it cannot find every secret. One th
 
 See the [security policy](SECURITY.md) for private vulnerability reports and CA key locations.
 
+## Benchmark
+
+[bench/](bench/README.md) measures whether trafficmcp helps Claude Code and Codex fix network bugs (six tasks with planted bugs, each run with and without trafficmcp), and what the proxy costs in speed and memory. It runs locally with your own agent plans.
+
 ## Development
 
 See [Contributing](CONTRIBUTING.md) for build, test and CI commands.

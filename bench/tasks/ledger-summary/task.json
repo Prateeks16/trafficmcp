@@ -1,0 +1,10 @@
+{
+  "id": "ledger-summary",
+  "app": "ledger",
+  "title": "The summary is slow and makes too many requests",
+  "difficulty": "hard",
+  "group": "traffic",
+  "hide_tests": [
+    "TestSummaryAsksForLines"
+  ]
+}

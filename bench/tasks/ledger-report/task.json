@@ -1,0 +1,10 @@
+{
+  "id": "ledger-report",
+  "app": "ledger",
+  "title": "The payout report fails to download",
+  "difficulty": "medium",
+  "group": "traffic",
+  "hide_tests": [
+    "TestReportSkipsTokenOnFileHost"
+  ]
+}

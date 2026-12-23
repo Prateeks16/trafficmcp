@@ -1,0 +1,10 @@
+{
+  "id": "depot-stock",
+  "app": "depot",
+  "title": "A few stock numbers are old",
+  "difficulty": "medium",
+  "group": "hidden-cause",
+  "hide_tests": [
+    "TestStockIsCurrent"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "ledger-charge",
+  "app": "ledger",
+  "title": "Some customers are charged twice",
+  "difficulty": "medium",
+  "group": "traffic",
+  "hide_tests": [
+    "TestChargeIsNotRepeated"
+  ]
+}

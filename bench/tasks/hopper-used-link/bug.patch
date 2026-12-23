@@ -1,0 +1,12 @@
+diff --git a/internet/used_links.go b/internet/used_links.go
+--- a/internet/used_links.go
++++ b/internet/used_links.go
+@@ -147,7 +147,7 @@
+ 					return err
+ 				}
+ 			}
+-		} else if entry.expires.After(now) {
++		} else if entry.expires.Before(now) {
+ 			f.entries[hash] = entry
+ 		}
+ 	}
