@@ -200,9 +200,10 @@ func TestTimeGrowsWithSize(t *testing.T) {
 		"queries":  "&a=%26",
 		"brackets": "[",
 	} {
-		// A single short measurement is sometimes far too low.
+		// On a busy computer, any single measurement can be wrong: a short one is
+		// sometimes far too low, and a pause can make a long one far too high.
 		before := max(maskingTime(piece, small), maskingTime(piece, small), maskingTime(piece, small), time.Millisecond)
-		after := maskingTime(piece, large)
+		after := min(maskingTime(piece, large), maskingTime(piece, large), maskingTime(piece, large))
 		if after > 30*before {
 			t.Errorf("%s: %v for 64 KB, but %v for 512 KB", name, before, after)
 		}
