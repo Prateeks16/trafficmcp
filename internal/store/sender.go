@@ -6,7 +6,7 @@ import "time"
 // of the names below. The zero value means that it is not known.
 type Process struct {
 	Name string // of its file, such as node.exe
-	PID  int    // 0 for the names below, and for imported exchanges
+	PID  int    // 0 for the names below, and mostly for imported exchanges
 }
 
 // These names stand for what is behind a request when it is no program of this

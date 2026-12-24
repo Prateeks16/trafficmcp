@@ -102,7 +102,7 @@ func (p *corpProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	io.WriteString(client, "HTTP/1.1 200 OK\r\n\r\n")
-	pipe(client, buffered, server)
+	pipe(client, buffered, server, server)
 }
 
 // echoAll answers HTTP requests like echo, and sends WebSocket messages back.

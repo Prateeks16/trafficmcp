@@ -49,10 +49,21 @@ type rulesJSON struct {
 	Rules    []store.RuleUse `json:"rules,omitempty"`     // that took part, with a note if something did not work
 	AskedURL string          `json:"asked_url,omitempty"` // what the client asked for, if a rule or the user changed the URL
 	ReplayOf uint64          `json:"replay_of,omitempty"` // the ID of the request that an agent or the user sent again
+
+	// Slowed is there if the exchange went over the simulated slow network.
+	Slowed *slowedJSON `json:"slowed,omitempty"`
+}
+
+type slowedJSON struct {
+	Network string `json:"network"`  // its name and numbers
+	AddedMS int64  `json:"added_ms"` // about how much longer it took, a part of duration_ms
 }
 
 func newRulesJSON(s store.Session) rulesJSON {
 	out := rulesJSON{Rules: s.Rules, AskedURL: s.AskedURL}
+	if s.Slowed != nil {
+		out.Slowed = &slowedJSON{Network: s.Slowed.Network, AddedMS: s.Slowed.Added.Milliseconds()}
+	}
 	if s.Replay != nil {
 		out.ReplayOf = s.Replay.Of
 	}

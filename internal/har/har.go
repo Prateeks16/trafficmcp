@@ -19,16 +19,27 @@ type Creator struct {
 }
 
 type Entry struct {
-	Started      time.Time `json:"startedDateTime"`
-	Time         float64   `json:"time"`
-	Request      Request   `json:"request"`
-	Response     Response  `json:"response"`
-	Cache        struct{}  `json:"cache"`
-	Timings      Timings   `json:"timings"`
-	ServerIP     string    `json:"serverIPAddress,omitempty"`
-	Connection   string    `json:"connection,omitempty"`
-	Error        string    `json:"_error,omitempty"`
-	TunnelReason string    `json:"_tunnelReason,omitempty"`
+	Started    time.Time `json:"startedDateTime"`
+	Time       float64   `json:"time"`
+	Request    Request   `json:"request"`
+	Response   Response  `json:"response"`
+	Cache      struct{}  `json:"cache"`
+	Timings    Timings   `json:"timings"`
+	ServerIP   string    `json:"serverIPAddress,omitempty"`
+	Connection string    `json:"connection,omitempty"`
+	Comment    string    `json:"comment,omitempty"`
+	Extras               // JSON has these fields next to the others
+
+	// These two are what Chrome writes for a WebSocket connection.
+	ResourceType string             `json:"_resourceType,omitempty"`
+	Messages     []WebSocketMessage `json:"_webSocketMessages,omitempty"`
+}
+
+// Extras is what we know about an exchange and the format has no place for. A
+// name that starts with "_" is allowed for that. Package saz writes them too.
+type Extras struct {
+	Error        string `json:"_error,omitempty"`
+	TunnelReason string `json:"_tunnelReason,omitempty"`
 
 	// What rules did to this exchange, see store.Session.
 	Rules    []store.RuleUse `json:"_rules,omitempty"`
@@ -39,12 +50,16 @@ type Entry struct {
 	Edited   string          `json:"_edited,omitempty"` // by the user at a breakpoint: request, response or both
 	Paused   bool            `json:"_paused,omitempty"` // it waited at a breakpoint, for as long as timings.blocked
 	Server   string          `json:"_server,omitempty"`
+	Slowed   *Slowed         `json:"_slowed,omitempty"`  // if it went over a simulated slow network
 	Process  string          `json:"_process,omitempty"` // only the name of the program, or replay, composer or phone
 
-	// These two are what Chrome writes for a WebSocket connection.
-	ResourceType string             `json:"_resourceType,omitempty"`
-	Messages     []WebSocketMessage `json:"_webSocketMessages,omitempty"`
-	WebSocket    *WebSocketTotals   `json:"_webSocketTotals,omitempty"` // ours
+	WebSocket *WebSocketTotals `json:"_webSocketTotals,omitempty"`
+}
+
+// Slowed is a store.Slowdown.
+type Slowed struct {
+	Network string  `json:"network"`
+	AddedMS float64 `json:"addedMs"` // a part of the time of the entry
 }
 
 // WebSocketMessage is a message in the format of Chrome.

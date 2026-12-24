@@ -33,6 +33,12 @@ func NewWithDisk(dir string, maxMemory, maxDisk int64) *Store {
 	return st
 }
 
+// TempFile makes a file for something that is needed only for a moment. The caller
+// closes and removes it. If the program ends before that, it goes with the others.
+func (st *Store) TempFile() (*os.File, error) {
+	return os.CreateTemp(st.dir, "temp-")
+}
+
 // Close releases retained files and removes the per-run directory.
 func (st *Store) Close() error {
 	st.mu.Lock()

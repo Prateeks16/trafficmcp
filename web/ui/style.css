@@ -246,6 +246,23 @@ kbd { font: 0.6875rem var(--mono); }
 #connection.live::before { background: var(--live); } /* the capture is running */
 #connection.lost { color: var(--server-text); }
 
+/* A short list of choices under the button that opened it */
+.menu {
+  inset: 44px 12px auto auto;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--label);
+}
+.menu button { display: block; width: 100%; padding: 5px 10px; border: 0; border-radius: 4px; background: none; font-size: 0.75rem; font-weight: 500; text-align: left; cursor: pointer; }
+.menu button:hover { background: var(--fill-hover); }
+.menu button span { margin-left: 6px; color: var(--secondary); font-weight: 400; }
+
 /* What is different from usual, said at all times */
 .notice {
   display: flex;
@@ -447,7 +464,7 @@ input::placeholder { color: var(--secondary); opacity: 1; }
 
 /* The Overview */
 
-body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), body[data-view="rules"] .filterbar { display: none !important; }
+body:not([data-view="log"]) :is(#detail, #compare, #composer, #waiting, #new-request), body[data-view="rules"] .filterbar { display: none !important; }
 
 .overview { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
 .card { padding: 14px 16px 16px; }
@@ -631,6 +648,30 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
 .waiting-request summary { overflow: hidden; font: 0.75rem/1.6 var(--mono); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .waiting-request .text { margin: 6px 0 10px; color: var(--secondary); }
 
+/* What differs between two requests: the name, and then one column for each */
+.compare { display: flex; flex: 1.35 1 0; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); }
+.compare-bar { border-bottom: 1px solid var(--line); }
+.compare-bar h2 { flex: 1; min-width: 0; overflow: hidden; font-size: 0.8125rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.button[aria-pressed="true"] { background: var(--selected); }
+.compare-content { flex: 1; min-height: 0; padding: 0 0 18px; overflow: auto; }
+.compare-content:focus-visible { outline-offset: -2px; border-radius: 0; }
+.compare-title { margin: 14px 14px 4px; font-size: 0.75rem; font-weight: 650; }
+.compare-row { display: grid; grid-template-columns: minmax(12ch, 1fr) minmax(0, 2fr) minmax(0, 2fr); gap: 2px 16px; padding: 3px 14px; font: 0.75rem/1.5 var(--mono); }
+.compare-row > * { min-width: 0; overflow-wrap: anywhere; }
+.compare-head { position: sticky; top: 0; padding-block: 6px; border-bottom: 1px solid var(--line); background: var(--pane); }
+.compare-head p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-name { color: var(--secondary); }
+.differs > .compare-name { color: var(--label); font-weight: 600; }
+.compare-value { max-height: 12rem; overflow: auto; white-space: pre-wrap; }
+.compare-value.missing { color: var(--secondary); font-family: var(--sans); font-style: italic; }
+.compare-row.differs, .compare-line.differs { background: var(--fill); }
+.compare-row.differs + .compare-row.differs { border-top: 1px solid var(--pane); }
+.compare-sign { display: inline-block; flex: none; width: 2ch; font-weight: 650; }
+.compare-note { padding: 2px 14px; }
+.compare-line { display: flex; padding: 0 14px; font: 0.75rem/1.55 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+.compare-line > :last-child { min-width: 0; }
+.compare-number { flex: none; width: 6ch; padding-right: 1ch; color: var(--secondary); text-align: right; }
+
 /* One request beside its response */
 
 .detail {
@@ -774,6 +815,13 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
 .rules-scroll { flex: 1; min-height: 0; overflow: auto; }
 .rules-order { padding: 10px 16px 18px; }
 
+/* A slow network changes all traffic, so it stands over the rules. */
+.network { padding: 10px 16px 12px; border-bottom: 1px solid var(--line); }
+.network .field-row { align-items: flex-end; margin: 0; }
+.network .field-row + .field-row { margin-top: 8px; }
+.network .field { margin: 0; }
+.network .button { min-height: 1.875rem; }
+
 .rule-list { margin: 0; padding: 0; list-style: none; }
 .rule { display: flex; align-items: flex-start; gap: 4px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); }
 .rule:hover { background: var(--fill); }
@@ -868,7 +916,11 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
   .statusbar { justify-content: flex-end; }
   .detail { flex: 2 1 0; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); overflow: auto; }
   .half { grid-row: auto; min-height: auto; }
-  .composer { flex: 3 1 0; }
+  .composer, .compare { flex: 3 1 0; }
+  /* The name gets a line of its own over the two values. */
+  .compare-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; }
+  .compare-row > :first-child { grid-column: 1 / -1; }
+  .compare-head > :first-child { display: none; }
   .composer-head { flex-wrap: wrap; padding-block: 6px; }
   .composer-head h2 { flex-basis: 100%; }
   .composer-head .hint-text { flex: 1; }
@@ -903,7 +955,7 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
   .model > :first-child { grid-column: 1 / -1; }
 }
 @media (pointer: coarse) {
-  .problem, .host, .tree-item, .button, .link, .tabs button, .segmented > button { min-height: 44px; }
+  .problem, .host, .tree-item, .button, .menu button, .link, .tabs button, .segmented > button { min-height: 44px; }
   .icon-button, .twist, .scope button { width: 44px; height: 44px; }
 }
 

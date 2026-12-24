@@ -118,6 +118,7 @@ func TestNoSecretInAnyAnswer(t *testing.T) {
 	}
 	for id := uint64(1); id <= st.LastID(); id++ {
 		check("get_request", args{"id": id})
+		check("get_request", args{"id": id, "compare_with": id%st.LastID() + 1})
 		check("export_curl", args{"id": id})
 		check("wait_for_request", args{"since": id - 1})
 		for _, part := range []string{partRequest, partResponse} {

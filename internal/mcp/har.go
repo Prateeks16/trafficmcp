@@ -7,13 +7,13 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Prateeks16/trafficmcp/internal/archive"
 	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/har"
 )
 
 type harArgs struct {
 	Filter string `json:"filter,omitempty" jsonschema:"which requests to include"`
-	Path   string `json:"path,omitempty" jsonschema:"new file path on the machine running trafficmcp"`
+	Path   string `json:"path,omitempty" jsonschema:"new file path on the machine running trafficmcp; one that ends in .saz gets the format of Fiddler instead of HAR"`
 }
 
 func (t *tools) exportHAR(_ context.Context, args harArgs) (string, error) {
@@ -25,7 +25,7 @@ func (t *tools) exportHAR(_ context.Context, args harArgs) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	count, err := har.ExportFiltered(t.source.Since(0), file, f, t.redactor)
+	count, err := archive.ForFile(args.Path, archive.HAR).Export(t.source.Since(0), file, f, t.redactor)
 	if err := errors.Join(err, file.Close()); err != nil {
 		os.Remove(file.Name())
 		return "", err

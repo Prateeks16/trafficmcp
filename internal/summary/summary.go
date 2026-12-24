@@ -37,6 +37,11 @@
 //
 //	16 - POST api.example.com/v1/orders 0B 2ms - rule waiting=request
 //
+// "slowed" means that the exchange went over the simulated slow network of
+// trafficmcp, so DURATION says little about the server:
+//
+//	17 200 GET api.example.com/v1/users 1.2KB 2.1s json slowed
+//
 // A failed exchange has one more column at the end. It holds the reason in
 // double quotes, cut to 120 characters:
 //
@@ -109,6 +114,9 @@ func Line(s store.Session) string {
 		} else if at.Open {
 			line += " unfinished"
 		}
+	}
+	if s.Slowed != nil {
+		line += " slowed"
 	}
 	if s.Error != "" {
 		// %q also escapes newlines, which keeps the summary on one line.

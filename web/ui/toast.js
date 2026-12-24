@@ -35,6 +35,12 @@ function close() {
   hide();
 }
 
+// hideToast takes away a message that no longer fits, such as a question that has
+// been answered.
+export function hideToast() {
+  if (!box.hidden) hide();
+}
+
 function hide() {
   clearTimeout(timer);
   box.hidden = true;

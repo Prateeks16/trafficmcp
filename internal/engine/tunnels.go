@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
 	"github.com/Prateeks16/trafficmcp/internal/hosts"
+	"github.com/Prateeks16/trafficmcp/internal/network"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
@@ -27,6 +29,7 @@ type tunnels struct {
 	upstream *upstream
 	open     *atomic.Int64 // see Engine.Settle
 	rules    *rules.Set
+	network  *network.Network
 	listed   []string
 	active   sync.Map
 	noAuto   bool
@@ -41,7 +44,7 @@ type tunnels struct {
 func newTunnels(st *store.Store, patterns []string) *tunnels {
 	return &tunnels{
 		store: st, upstream: new(upstream), open: new(atomic.Int64), listed: patterns, now: time.Now,
-		rules:    rules.NewSet(redact.New(nil)),
+		rules: rules.NewSet(redact.New(nil)), network: network.New(),
 		verified: make(map[string]bool), autoUntil: make(map[string]time.Time),
 	}
 }
@@ -108,12 +111,19 @@ func (t *tunnels) handle(w http.ResponseWriter, r *http.Request) (bool, error) {
 func (t *tunnels) relay(w http.ResponseWriter, r *http.Request, reason string) {
 	started := time.Now()
 	s := store.Session{Method: r.Method, URL: r.Host, Proto: r.Proto, Start: started, TunnelReason: reason, Sender: t.programs.at(r.RemoteAddr)}
+	slow := &slowdown{network: t.network, host: r.Host}
 	t.open.Add(1)
 	defer func() {
 		s.Duration = time.Since(started)
+		slow.describe(&s)
 		t.store.Add(s)
 		t.open.Add(-1)
 	}()
+	if err := slow.delay(r.Context()); err != nil {
+		s.Error = err.Error()
+		http.Error(w, s.Error, http.StatusBadGateway)
+		return
+	}
 	address := r.Host
 	if _, _, err := net.SplitHostPort(address); err != nil {
 		address = net.JoinHostPort(hosts.Name(address), "443")
@@ -145,7 +155,11 @@ func (t *tunnels) relay(w http.ResponseWriter, r *http.Request, reason string) {
 		return
 	}
 	s.Status = http.StatusOK
-	s.RequestSize, s.ResponseSize = pipe(client, buffered.Reader, server)
+	// What is left of a client that hangs up is one piece, so nothing has to end
+	// the waiting for it.
+	ctx := context.Background()
+	fromClient, fromServer := slow.reader(ctx, network.Up, buffered.Reader), slow.reader(ctx, network.Down, server)
+	s.RequestSize, s.ResponseSize = pipe(client, fromClient, server, fromServer)
 }
 
 func (t *tunnels) track(client, server net.Conn) bool {

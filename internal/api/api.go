@@ -24,11 +24,16 @@
 //	GET /api/sessions/{id}/curl                    a curl command that repeats it
 //	GET /api/sessions/{id}/messages?after=N        the messages of a WebSocket
 //	                                               connection after number N
+//	GET /api/compare?a=ID&b=ID                     what two sessions have in common
+//	                                               and what not
 //	GET /api/stream?filter=F&since=N               new rows, as they arrive
 //	GET /api/calls?ids=N,N                         tokens and cost of calls to
 //	                                               language models
-//	GET /api/har?filter=F&unmask=1                  export HAR (masked by default)
-//	POST /api/har                                  import a HAR request body
+//	GET /api/har?filter=F&unmask=1                 export as HAR (masked by default)
+//	POST /api/har                                  import the HAR in the body
+//	GET, POST /api/saz                             the same for Fiddler's format; the
+//	                                               header X-Archive-Password has the
+//	                                               password of an import, in base64
 //
 // The rules that change traffic (see package rules) are here:
 //
@@ -55,6 +60,11 @@
 //	POST /api/paused/{id}             continue, edit, answer or drop it
 //	POST /api/paused/continue         let everything go on unchanged
 //
+// The simulated slow network, see package network:
+//
+//	GET /api/network                  its settings, and the presets
+//	PUT /api/network                  {"preset": "3g", "hosts": ["a.test"]}, or "" for off
+//
 // Those that change something want the Content-Type application/json. They
 // report a mistake as {"error": "...", "field": "match.path"}.
 package api
@@ -70,6 +80,7 @@ import (
 	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
 	"github.com/Prateeks16/trafficmcp/internal/modelapi"
+	"github.com/Prateeks16/trafficmcp/internal/network"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
@@ -81,7 +92,7 @@ import (
 type Options struct {
 	Store *store.Store
 	MCP   http.Handler     // answers the requests for /mcp
-	Mask  *redact.Redactor // hides secrets in HAR files
+	Mask  *redact.Redactor // hides secrets in HAR and SAZ files
 	Rules *rules.Set
 
 	// Send sends a request through the proxy, and returns the ID of the new
@@ -96,6 +107,8 @@ type Options struct {
 	AgentsMayWrite bool
 
 	Models *modelapi.Reader // decodes calls to language models
+
+	Network *network.Network // the simulated one
 }
 
 // NewServer returns the server for the API and the web UI.
@@ -119,8 +132,12 @@ func newHandler(opts Options) http.Handler {
 	if opts.Models == nil {
 		opts.Models = modelapi.NewReader(modelapi.NewPrices())
 	}
+	if opts.Network == nil {
+		opts.Network = network.New()
+	}
 	st := opts.Store
 	ruleAPI := &rulesAPI{store: st, set: opts.Rules, agentsMayWrite: opts.AgentsMayWrite}
+	networkAPI := &networkAPI{network: opts.Network}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/changes", func(w http.ResponseWriter, r *http.Request) {
 		serveChanges(w, r, st)
@@ -128,11 +145,12 @@ func newHandler(opts Options) http.Handler {
 	mux.HandleFunc("GET /api/requests/{id}", func(w http.ResponseWriter, r *http.Request) {
 		serveRequest(w, r, st)
 	})
-	newUI(st, ruleAPI, opts.Breakpoints, opts.Models).register(mux)
+	newUI(st, ruleAPI, opts.Breakpoints, opts.Models, networkAPI).register(mux)
 	ruleAPI.register(mux)
 	(&sendAPI{store: st, set: opts.Rules, send: opts.Send}).register(mux)
 	(&pausedAPI{list: opts.Breakpoints, set: opts.Rules}).register(mux)
-	registerHAR(mux, st, opts.Mask)
+	(&archiveAPI{store: st, mask: opts.Mask}).register(mux)
+	networkAPI.register(mux)
 	mux.Handle("/mcp", protectMCP(opts))
 	mux.Handle("/", web.Handler())
 	return protectBrowser(readRest(requireLocal(mux)))

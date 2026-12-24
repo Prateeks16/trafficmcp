@@ -24,6 +24,7 @@ import (
 type Redactor struct {
 	unmasked map[string]bool // plain names that the user wants to see
 	known    *Secrets        // to mask wherever they are, see With
+	others   *Secrets        // of another exchange, see WithOthers
 	cut      bool            // the texts can end inside of a known secret, see Cut
 	found    *[]string       // gets every secret that is masked, see recording
 	shown    *[]string       // gets every value that the user wants to see, see masked
@@ -151,11 +152,15 @@ func looksLikeJSON(text string) bool {
 
 // Body masks secrets in a decoded text body of the given media type.
 func (r *Redactor) Body(text, mediaType string) string {
+	return r.masked(text, inBody(text, mediaType))
+}
+
+func inBody(text, mediaType string) func(*Redactor) []change {
 	// curl sends this type by default, whatever the body is. So look twice.
 	if mediaType == formType && !looksLikeJSON(text) {
-		return r.masked(text, func(r *Redactor) []change { return r.pairs(text, maxDepth) })
+		return func(r *Redactor) []change { return r.pairs(text, maxDepth) }
 	}
-	return r.Text(text)
+	return func(r *Redactor) []change { return r.text(text, maxDepth) }
 }
 
 // maxDepth is how often a value inside a value is unpacked. A redirect URL in
@@ -205,6 +210,9 @@ func (r *Redactor) unpack(value string, depth int, atEnd bool) []change {
 	}
 	if r.known != nil {
 		changes = append(changes, r.known.find(decoded, *r.shown, r.cut && atEnd)...)
+	}
+	if r.others != nil {
+		changes = r.findOthers(decoded, changes, *r.shown)
 	}
 	return []change{{0, len(value), url.QueryEscape(rewrite(decoded, changes))}}
 }

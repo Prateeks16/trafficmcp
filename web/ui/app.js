@@ -1,16 +1,19 @@
 // The start of the UI: it connects the sidebar, the filter box, the table, the
 // detail pane and the stream of new requests.
 
-import { continueAll, exportHAR, importHAR, loadMock, loadRow, loadRows, openStream } from './api.js';
+import { continueAll, exportFile, importFile, loadMock, loadRow, loadRows, openStream } from './api.js';
+import { choose } from './compare-view.js';
+import { Compare } from './compare.js';
 import { Composer } from './composer.js';
 import { Detail } from './detail.js';
 import { changedParts } from './message-form.js';
+import { Network } from './network.js';
 import { Overview } from './overview.js';
 import { Rules } from './rules.js';
 import { inScope, scopeText } from './scope.js';
 import { Sidebar } from './sidebar.js';
 import { Table } from './table.js';
-import { showToast } from './toast.js';
+import { hideToast, showToast } from './toast.js';
 import { Waiting } from './waiting.js';
 
 const byID = (id) => document.getElementById(id);
@@ -18,31 +21,38 @@ const filterBox = byID('filter');
 const filterError = byID('filter-error');
 const tableBox = byID('table');
 const detailPane = byID('detail');
-const exportButton = byID('export-har');
-const importButton = byID('import-har');
-const filePicker = byID('har-file');
+const exportButton = byID('export-file');
+const exportMenu = byID('export-menu');
+const importButton = byID('import-file');
+const filePicker = byID('archive-file');
 
-exportButton.addEventListener('click', () => runHAR(exportButton, 'Exporting HAR…', async () => {
-  await exportHAR(filterBox.value);
-  // The export knows the filter only, so say it when the page shows less.
-  return scope
-    ? `HAR export ready. It has every request that matches the filter, not only ${scopeText(scope)}.`
-    : 'HAR export ready.';
-}));
+for (const format of ['har', 'saz']) {
+  byID(`export-${format}`).addEventListener('click', () => {
+    exportMenu.hidePopover();
+    const name = format.toUpperCase();
+    runFile(exportButton, `Exporting ${name}…`, async () => {
+      await exportFile(format, filterBox.value);
+      // The export knows the filter only, so say it when the page shows less.
+      return scope
+        ? `${name} export ready. It has every request that matches the filter, not only ${scopeText(scope)}.`
+        : `${name} export ready.`;
+    });
+  });
+}
 importButton.addEventListener('click', () => filePicker.click());
 filePicker.addEventListener('change', () => {
   const file = filePicker.files[0];
   filePicker.value = '';
   if (!file) return;
-  runHAR(importButton, 'Importing HAR…', async () => {
-    const { imported, skipped, first_skip_reason: reason } = await importHAR(file);
+  runFile(importButton, `Importing ${file.name}…`, async () => {
+    const { imported, skipped, first_skip_reason: reason } = await importFile(file);
     await reload();
     const note = reason ? ` (${reason})` : '';
     return `Imported ${imported} entries, skipped ${skipped}${note}.`;
   });
 });
 
-async function runHAR(button, progress, action) {
+async function runFile(button, progress, action) {
   showToast(progress, { stays: true });
   button.disabled = true;
   try {
@@ -72,11 +82,12 @@ const table = new Table(tableBox, byID('rows'), async (id) => {
   composer.close();
   // The pane takes its room from the table, and may cover the row just picked.
   if (await showExchange(id)) table.showSelected();
-}, showSpan);
+}, showSpan, comparePair);
 
 // showExchange opens what belongs to a row: the form if it waits, or else the
 // details. It returns true if there was no pane before.
 async function showExchange(id) {
+  compare.hide();
   const opened = !detail.isOpen() && !waiting.isOpen();
   if (waits.get(id)) {
     if (await waiting.show(id)) {
@@ -93,6 +104,7 @@ async function showExchange(id) {
 const composer = new Composer(byID('composer'), {
   onOpen() {
     showView('log');
+    compare.hide();
     waiting.hide();
     detail.hide(true);
   },
@@ -107,6 +119,53 @@ const composer = new Composer(byID('composer'), {
     detail.focus();
   },
 });
+// The comparison has that place too. The first request is picked with C or with the
+// button in the details, and the second one in the same way. Ctrl and a click on
+// another row does both at once.
+const compare = new Compare(byID('compare'), {
+  async onClose() {
+    if (table.selectedID !== null) await showExchange(table.selectedID);
+    tableBox.focus();
+  },
+});
+const compareButton = byID('compare-this');
+compareButton.addEventListener('click', () => pickToCompare());
+let firstToCompare = null; // an ID, while the second one is missing
+
+function pickToCompare() {
+  const { first, pair } = choose(firstToCompare, table.selectedID);
+  setFirstToCompare(first);
+  if (pair) {
+    comparePair(...pair);
+  } else if (first !== null) {
+    showToast(`Now select the request to compare #${first} with, and press C or Compare again.`, {
+      onUndo: () => setFirstToCompare(null), button: 'Cancel', stays: true,
+    });
+  } else {
+    hideToast();
+  }
+}
+
+function setFirstToCompare(id) {
+  firstToCompare = id;
+  compareButton.textContent = id === null ? 'Compare' : `Compare with #${id}`;
+}
+
+async function comparePair(a, b) {
+  if (a === b) return;
+  setFirstToCompare(null);
+  hideToast();
+  try {
+    if (!await compare.show(a, b)) return;
+  } catch (error) {
+    showToast(`Not possible: ${error.message}.`);
+    return;
+  }
+  composer.close({ quiet: true });
+  waiting.hide();
+  detail.hide(true);
+}
+
 byID('new-request').addEventListener('click', () => composer.openNew());
 
 // Breakpoints. waits has the exchanges whose end is not known yet, by ID: with the
@@ -172,7 +231,7 @@ async function followPaused(list) {
   waiting.forget(waits);
   showPausedNotice();
   // Text that came too late stays in view until the user puts it away.
-  const canShow = () => !composer.isOpen() && !waiting.isEnded();
+  const canShow = () => !composer.isOpen() && !compare.isOpen() && !waiting.isEnded();
   await Promise.all(changedParts(known, waits).map(async (id) => {
     const row = await loadRow(id, filterBox.value).catch(() => undefined);
     if (row === undefined) return; // the connection is lost, and the next list tries again
@@ -246,6 +305,8 @@ function showNotice({ active, agents_may_write: agentsMayWrite }) {
 function showNoticeBar() {
   byID('notice').hidden = [...byID('notice').children].every((each) => each.hidden);
 }
+
+const network = new Network(byID('network'), byID('network-notice'), showNoticeBar);
 
 const overview = new Overview({
   onOpenGroup({ host, method, path, label }) {
@@ -430,6 +491,7 @@ async function reload() {
       showNotice(state);
       rules.load();
     },
+    onNetwork: (state) => network.show(state),
     onPaused: followPaused,
     onLost(forGood) {
       showConnection(false);
@@ -456,6 +518,8 @@ function refresh() {
 function startOver() {
   stream.close();
   composer.close();
+  compare.hide();
+  setFirstToCompare(null);
   waiting.reset();
   detail.hide();
   table.reset();
@@ -513,9 +577,11 @@ const views = { o: 'overview', l: 'log', u: 'rules' }; // by their keys
 // their usual meaning, so that they can scroll and press buttons.
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (exportMenu.matches(':popover-open')) return; // the browser handles its keys
   const inFilter = event.target === filterBox;
   const inText = event.target.matches('input, textarea, select');
   const inDetail = detailPane.contains(event.target);
+  const inCompare = byID('compare').contains(event.target);
   const inComposer = event.target.closest('.composer') !== null;
   const inLog = currentView() === 'log';
   if (event.target instanceof HTMLButtonElement && !inDetail && event.key === 'Enter') return;
@@ -527,6 +593,8 @@ document.addEventListener('keydown', (event) => {
     filterBox.select();
   } else if (event.key === 'Escape' && inLog && composer.isOpen()) {
     composer.close();
+  } else if (event.key === 'Escape' && inLog && compare.isOpen()) {
+    compare.close();
   } else if (event.key === 'Escape' && inComposer) {
     tableBox.focus(); // what waits stays as it is, with the edits
   } else if (event.key === 'Escape' && inDetail) {
@@ -539,19 +607,21 @@ document.addEventListener('keydown', (event) => {
     showView(views[event.key]);
   } else if (event.key === 'n' && !inText) {
     composer.openNew();
+  } else if (event.key === 'c' && !inText && inLog) {
+    pickToCompare();
   } else if (event.key === 's' && !inText) {
     toggleSidebar();
   } else if (event.key === 'r' && !inText) {
     refresh();
   } else if (event.key === 'Enter' && inFilter && inLog) {
     tableBox.focus();
-  } else if (event.key === 'Enter' && inLog && !inText && !inDetail && detail.isOpen()) {
+  } else if (event.key === 'Enter' && inLog && !inText && !inDetail && !inCompare && detail.isOpen()) {
     detail.focus();
   } else if (event.key === 'Enter' && inLog && !inText && !inComposer && waiting.isOpen()) {
     waiting.fields.focus();
-  } else if (event.key === 'ArrowDown' && inLog && !inText && !inDetail) {
+  } else if (event.key === 'ArrowDown' && inLog && !inText && !inDetail && !inCompare) {
     table.move(1);
-  } else if (event.key === 'ArrowUp' && inLog && !inText && !inDetail) {
+  } else if (event.key === 'ArrowUp' && inLog && !inText && !inDetail && !inCompare) {
     table.move(-1);
   } else {
     return; // not our key, so let the browser handle it

@@ -24,6 +24,7 @@ type detailJSON struct {
 	Proto    string    `json:"proto"`
 	Start    time.Time `json:"start"`
 	Error    string    `json:"error,omitempty"`
+	Comment  string    `json:"comment,omitempty"` // from an imported file
 	Request  partJSON  `json:"request"`
 	Response *partJSON `json:"response,omitempty"` // missing if the server never answered
 
@@ -74,6 +75,7 @@ func newDetail(s store.Session) detailJSON {
 		Proto:   s.Proto,
 		Start:   s.Start,
 		Error:   s.Error,
+		Comment: s.Comment,
 		Request: partJSON{
 			Headers: sortedHeaders(s.RequestHeader),
 			Body:    newText(s, true),

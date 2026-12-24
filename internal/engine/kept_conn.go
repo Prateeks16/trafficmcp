@@ -17,11 +17,23 @@ import (
 // connection. That must not end what waits, or anything else that shares the
 // connection of the client. So from the first wait on, go-mitmproxy does not hear
 // about it, and later requests go over the shared client.
+//
+// The same goes for an answer that is passed on piece by piece. A server can close the
+// connection right after its last byte, and go-mitmproxy would hang up before the
+// client has got the end.
 type keptConn struct {
 	net.Conn          // the one of go-mitmproxy, which hangs up on the client
 	inner    net.Conn // the one below it, which does not
 	waited   atomic.Bool
 	gone     atomic.Bool // the server left after that
+}
+
+// keepClient makes sure that the end of the connection to the server does not end the
+// one to the client.
+func keepClient(f *proxy.Flow) {
+	if server := serverOf(f); server != nil {
+		server.waited.Store(true)
+	}
 }
 
 func (k *keptConn) Close() error {

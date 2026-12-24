@@ -62,6 +62,7 @@ type Session struct {
 	Server string
 
 	Breakpoint *Breakpoint // nil if it never waited at one
+	Slowed     *Slowdown   // nil if the simulated network did not slow it down
 	Sender     *Sender     // nil if it is not known
 
 	// RequestSecrets is what has to be masked in all of this exchange. It is nil
@@ -77,6 +78,7 @@ type Session struct {
 	Receive                         time.Duration // time after response headers, if measured
 	Decrypted                       bool          // true for HTTPS that the proxy decrypted, false for plain HTTP
 	Error                           string        // why the exchange failed, empty if it did not
+	Comment                         string        // what somebody wrote about it, only in imported files
 }
 
 // RuleUse is a rule that took part in an exchange.
@@ -93,6 +95,12 @@ type Breakpoint struct {
 	Open   bool          // the exchange is not finished, so its end is missing
 	Edited string        // what the user has changed: request, response, both, or ""
 	Waited time.Duration // all waits together; Duration does not include them
+}
+
+// Slowdown says that an exchange went over a simulated network, see package network.
+type Slowdown struct {
+	Network string        // its name and numbers
+	Added   time.Duration // about how much longer it took. Session.Duration includes that.
 }
 
 // Replay marks a request that did not come from a program: an agent has sent a
@@ -214,7 +222,11 @@ func (st *Store) memorySize(s Session) int64 {
 	}
 	// Count session and header storage as well, so even empty HTTP traffic
 	// and tunnels are bounded. Map and slice overhead is an estimate.
-	size += int64(512 + len(s.URL) + len(s.AskedURL) + len(s.Error) + len(s.Method) + len(s.Proto))
+	size += int64(512 + len(s.URL) + len(s.AskedURL) + len(s.Error) + len(s.Comment) + len(s.Method) + len(s.Proto) +
+		len(s.TunnelReason) + len(s.ServerIP) + len(s.Connection) + len(s.Server))
+	if s.Slowed != nil {
+		size += int64(32 + len(s.Slowed.Network))
+	}
 	for _, use := range s.Rules {
 		size += int64(32 + len(use.Name) + len(use.Note))
 	}

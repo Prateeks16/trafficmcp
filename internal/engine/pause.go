@@ -122,9 +122,7 @@ func (c *capture) pause(f *proxy.Flow, r *ruled, rule *rules.Active, part string
 		return goOn
 	}
 	defer c.breakpoints.Leave(byAgent)
-	if server := serverOf(f); server != nil {
-		server.waited.Store(true)
-	}
+	keepClient(f)
 
 	r.use(rule, "")
 	r.paused.about.Waits, r.paused.about.Open = part, true

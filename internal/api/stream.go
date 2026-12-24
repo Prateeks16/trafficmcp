@@ -35,7 +35,8 @@ type streamRow struct {
 //
 // The first event is called "hello" and names the run of the program, see ui.
 // One called "rules" comes next, and again after every change of the rules, with
-// the JSON of ruleStateJSON. "paused" is the list of GET /api/paused, also at the
+// the JSON of ruleStateJSON. "network" is the same for the simulated network, with
+// networkJSON. "paused" is the list of GET /api/paused, also at the
 // start and after every change. The rows it is about have been sent before, but
 // what they say can have changed.
 func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +62,8 @@ func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 
 	// The context ends when the client closes the connection.
 	ctx, flusher := r.Context(), http.NewResponseController(w)
-	known := -1     // the version of the rules that the page knows
+	known := -1 // the version of the rules that the page knows
+	knownNetwork := -1
 	var told []byte // the last list of paused exchanges
 	for {
 		// Read this before the sessions: the page has to know a row that the list
@@ -72,6 +74,12 @@ func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 			data, _ := json.Marshal(state) // cannot fail with plain fields
 			fmt.Fprintf(w, "event: rules\ndata: %s\n\n", data)
 			known = state.Version
+		}
+		_, _, networkChanged := u.network.network.Now()
+		if state := u.network.state(); state.Version != knownNetwork {
+			data, _ := json.Marshal(state) // cannot fail with plain fields
+			fmt.Fprintf(w, "event: network\ndata: %s\n\n", data)
+			knownNetwork = state.Version
 		}
 		last := u.store.LastID()
 		for _, s := range u.store.Since(since) {
@@ -92,7 +100,7 @@ func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 		if err := flusher.Flush(); err != nil {
 			return
 		}
-		if !u.waitForNew(ctx, since, rulesChanged, pausedChanged) {
+		if !u.waitForNew(ctx, since, rulesChanged, pausedChanged, networkChanged) {
 			if ctx.Err() != nil {
 				return
 			}
@@ -102,9 +110,9 @@ func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 }
 
 // waitForNew reports whether there is a session after since. It returns false
-// when the client has gone, when the rules or the paused exchanges have changed,
-// or when it is time for a ping.
-func (u *ui) waitForNew(ctx context.Context, since uint64, rulesChanged, pausedChanged <-chan struct{}) bool {
+// when the client has gone, when the rules, the paused exchanges or the network have
+// changed, or when it is time for a ping.
+func (u *ui) waitForNew(ctx context.Context, since uint64, rulesChanged, pausedChanged, networkChanged <-chan struct{}) bool {
 	ctx, cancel := context.WithTimeout(ctx, pingInterval)
 	defer cancel()
 	go func() {
@@ -112,6 +120,8 @@ func (u *ui) waitForNew(ctx context.Context, since uint64, rulesChanged, pausedC
 		case <-rulesChanged:
 			cancel()
 		case <-pausedChanged:
+			cancel()
+		case <-networkChanged:
 			cancel()
 		case <-ctx.Done():
 		}

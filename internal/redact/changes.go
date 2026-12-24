@@ -26,22 +26,11 @@ func moved(changes []change, by int) []change {
 	return changes
 }
 
-// rewrite makes the changes. Where two of them overlap, the larger one counts. If
-// neither has all of the other, everything that they cover is masked.
+// rewrite makes the changes.
 func rewrite(text string, changes []change) string {
-	slices.SortStableFunc(changes, func(a, b change) int {
-		return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(b.end, a.end))
-	})
 	var out strings.Builder
 	done := 0 // everything before this index is already in out
-	for i := 0; i < len(changes); {
-		next := changes[i]
-		for i++; i < len(changes) && changes[i].start < next.end; i++ {
-			if changes[i].end > next.end {
-				next.end = changes[i].end
-				next.text = mask(text[next.start:next.end])
-			}
-		}
+	for _, next := range merge(text, changes) {
 		out.WriteString(text[done:next.start])
 		out.WriteString(next.text)
 		done = next.end
@@ -50,4 +39,24 @@ func rewrite(text string, changes []change) string {
 		return text
 	}
 	return out.String() + text[done:]
+}
+
+// merge sorts the changes, and makes one of those that overlap. The larger one
+// counts. If neither has all of the other, everything that they cover is masked.
+func merge(text string, changes []change) []change {
+	slices.SortStableFunc(changes, func(a, b change) int {
+		return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(b.end, a.end))
+	})
+	merged := changes[:0]
+	for i := 0; i < len(changes); {
+		next := changes[i]
+		for i++; i < len(changes) && changes[i].start < next.end; i++ {
+			if changes[i].end > next.end {
+				next.end = changes[i].end
+				next.text = mask(text[next.start:next.end])
+			}
+		}
+		merged = append(merged, next)
+	}
+	return merged
 }

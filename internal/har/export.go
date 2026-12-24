@@ -63,21 +63,22 @@ func ExportFiltered(sessions []store.Session, w io.Writer, f filter.Filter, mask
 }
 
 func newEntry(s store.Session, mask *redact.Redactor) (Entry, error) {
-	content, err := archiveBody(s, false, mask)
+	answered, err := ReadBody(s, false, mask)
 	if err != nil {
 		return Entry{}, err
 	}
-	requestBody, err := archiveBody(s, true, mask)
+	asked, err := ReadBody(s, true, mask)
 	if err != nil {
 		return Entry{}, err
 	}
+	content, requestBody := newContent(answered), newContent(asked)
 
 	address := strings.ReplaceAll(s.URL, " ", "%20")
 	if s.Method == http.MethodConnect {
 		address = "https://" + address + "/"
 	}
-	requestHeaders := headers(s.RequestHeader, mask)
-	responseHeaders := headers(s.ResponseHeader, mask)
+	requestHeaders := Headers(s.RequestHeader, mask)
+	responseHeaders := Headers(s.ResponseHeader, mask)
 	request := Request{
 		Method: s.Method, URL: address, HTTPVersion: s.Proto,
 		Headers: requestHeaders, Cookies: cookies(requestHeaders, true), QueryString: query(address),
@@ -109,31 +110,55 @@ func newEntry(s store.Session, mask *redact.Redactor) (Entry, error) {
 	timings := Timings{Blocked: -1, DNS: -1, Connect: -1, SSL: -1, Wait: duration - receive, Receive: receive}
 	entry := Entry{
 		Started: s.Start.UTC(), Time: duration, Request: request, Response: response, Timings: timings,
-		ServerIP: s.ServerIP, Connection: s.Connection, Error: s.Error, TunnelReason: s.TunnelReason,
+		ServerIP: s.ServerIP, Connection: s.Connection, Comment: Text(s.Comment, mask), Extras: NewExtras(s, mask),
 	}
 	if at := s.Breakpoint; at != nil {
 		// To wait in a queue is the nearest that the format has to a breakpoint.
-		entry.Paused = true
-		entry.Edited, entry.Timings.Blocked = at.Edited, milliseconds(at.Waited)
+		entry.Timings.Blocked = milliseconds(at.Waited)
 		entry.Time += entry.Timings.Blocked
-		if at.Open {
-			entry.Error = "not finished when this file was made"
-		}
-	}
-	entry.Answer, entry.AskedURL, entry.Server = s.Answer, s.AskedURL, s.Server
-	entry.Process = s.Sender.Process().Name
-	entry.Replay = s.Replay != nil && !s.Replay.ByUser
-	entry.Sent = s.Replay != nil && s.Replay.ByUser
-	for _, use := range s.Rules {
-		if mask != nil {
-			use = store.RuleUse{Name: mask.Text(use.Name), Note: mask.Text(use.Note)}
-		}
-		entry.Rules = append(entry.Rules, use)
 	}
 	if s.WebSocket != nil {
 		addMessages(&entry, s.WebSocket, mask)
 	}
 	return entry, nil
+}
+
+// NewExtras expects a session that secrets.Hide has seen, if there is a mask.
+func NewExtras(s store.Session, mask *redact.Redactor) Extras {
+	extras := Extras{
+		Error: s.Error, TunnelReason: s.TunnelReason,
+		Answer: s.Answer, AskedURL: s.AskedURL, Server: s.Server,
+		Process: s.Sender.Process().Name,
+		Replay:  s.Replay != nil && !s.Replay.ByUser,
+		Sent:    s.Replay != nil && s.Replay.ByUser,
+	}
+	if at := s.Breakpoint; at != nil {
+		extras.Paused, extras.Edited = true, at.Edited
+		if at.Open {
+			extras.Error = "not finished when this file was made"
+		}
+	}
+	for _, use := range s.Rules {
+		extras.Rules = append(extras.Rules, store.RuleUse{Name: Text(use.Name, mask), Note: Text(use.Note, mask)})
+	}
+	if s.Slowed != nil {
+		extras.Slowed = &Slowed{Network: Text(s.Slowed.Network, mask), AddedMS: milliseconds(s.Slowed.Added)}
+	}
+	if w := s.WebSocket; w != nil {
+		extras.WebSocket = &WebSocketTotals{
+			Sent: w.Sent, Received: w.Received, SentBytes: w.SentBytes, ReceivedBytes: w.ReceivedBytes,
+			CloseCode: w.CloseCode, CloseReason: Text(w.CloseReason, mask),
+		}
+	}
+	return extras
+}
+
+// Text masks a text, if there is a mask.
+func Text(text string, mask *redact.Redactor) string {
+	if mask == nil {
+		return text
+	}
+	return mask.Text(text)
 }
 
 func milliseconds(d time.Duration) float64 {
@@ -150,41 +175,63 @@ func bodySize(s store.Session, request bool) int64 {
 	return s.ResponseSize
 }
 
-func archiveBody(s store.Session, request bool, mask *redact.Redactor) (Content, error) {
+// Body is a request or response body on its way into a file.
+type Body struct {
+	Raw     []byte      // as captured
+	Data    []byte      // without the compression
+	Text    string      // masked and in UTF-8, if this is a text
+	IsText  bool        // else only Data counts
+	Masked  bool        // Text is not what was captured
+	Damaged bool        // the compression cannot be undone, so Data is empty
+	Hidden  bool        // Damaged, and nobody may see it: it could be a text with secrets
+	Header  http.Header // of the request or response, as it fits Raw
+}
+
+// ReadBody reads a body, and masks it if there is a mask.
+func ReadBody(s store.Session, request bool, mask *redact.Redactor) (Body, error) {
 	raw, err := s.ReadBody(request, -1)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return Content{}, err
+		return Body{}, err
 	}
-	header := s.BodyHeaders(request)
-	contentType := cmp.Or(header.Get("Content-Type"), "application/octet-stream")
-	data, decoded, decodeErr := body.DecodeData(raw, header)
-	out := Content{Size: int64(len(data)), MimeType: contentType}
-	if decodeErr != nil {
-		data = raw
-		out.Size = int64(len(raw))
-		out.WireBytes = true
-		if mask != nil {
-			// An unknown encoding could conceal text that needs masking.
-			return out, nil
-		}
+	out := Body{Raw: raw, Header: s.BodyHeaders(request)}
+	data, decoded, err := body.DecodeData(raw, out.Header)
+	if err != nil {
+		out.Damaged, out.Hidden = true, mask != nil
+		return out, nil
 	}
-	if header.Get("Content-Encoding") != "" && decodeErr == nil {
-		saved := int64(len(data) - len(raw))
-		out.Compression = &saved
-	}
-	if decoded.IsText {
-		out.Text = decoded.Text
-		if mask != nil {
-			out.Text = secrets.ForBody(s, request, len(raw), mask).Body(out.Text, decoded.MediaType)
-		}
-	} else if len(data) > 0 {
-		out.Text = base64.StdEncoding.EncodeToString(data)
-		out.Encoding = "base64"
+	out.Data, out.Text, out.IsText = data, decoded.Text, decoded.IsText
+	if decoded.IsText && mask != nil {
+		out.Text = secrets.ForBody(s, request, len(raw), mask).Body(decoded.Text, decoded.MediaType)
+		out.Masked = out.Text != decoded.Text
 	}
 	return out, nil
 }
 
-func headers(header http.Header, mask *redact.Redactor) []Header {
+func newContent(b Body) Content {
+	data := b.Data
+	if b.Damaged {
+		data = b.Raw
+	}
+	out := Content{
+		Size: int64(len(data)), WireBytes: b.Damaged,
+		MimeType: cmp.Or(b.Header.Get("Content-Type"), "application/octet-stream"),
+	}
+	if b.Header.Get("Content-Encoding") != "" && !b.Damaged {
+		saved := int64(len(data) - len(b.Raw))
+		out.Compression = &saved
+	}
+	switch {
+	case b.Hidden:
+	case b.IsText:
+		out.Text = b.Text
+	case len(data) > 0:
+		out.Text, out.Encoding = base64.StdEncoding.EncodeToString(data), "base64"
+	}
+	return out
+}
+
+// Headers returns headers by their names, masked if there is a mask.
+func Headers(header http.Header, mask *redact.Redactor) []Header {
 	out := []Header{}
 	for name, values := range header {
 		for _, value := range values {

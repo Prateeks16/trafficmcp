@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,13 +24,6 @@ const (
 // addMessages puts the messages of a WebSocket connection into its entry.
 func addMessages(entry *Entry, w *store.WebSocket, mask *redact.Redactor) {
 	entry.ResourceType = webSocketType
-	entry.WebSocket = &WebSocketTotals{
-		Sent: w.Sent, Received: w.Received, SentBytes: w.SentBytes, ReceivedBytes: w.ReceivedBytes,
-		CloseCode: w.CloseCode, CloseReason: w.CloseReason,
-	}
-	if mask != nil {
-		entry.WebSocket.CloseReason = mask.Text(w.CloseReason)
-	}
 	for _, m := range w.Messages {
 		out := WebSocketMessage{Type: "receive", Time: float64(m.Time.UnixMicro()) / 1e6, Opcode: opcodeText}
 		if m.FromClient {
@@ -38,7 +32,7 @@ func addMessages(entry *Entry, w *store.WebSocket, mask *redact.Redactor) {
 		if int64(len(m.Data)) < m.Size {
 			out.Size = m.Size
 		}
-		data := maskMessage(m, mask)
+		data := Message(m, mask)
 		if m.Binary {
 			out.Opcode, out.Data = opcodeBinary, base64.StdEncoding.EncodeToString(data)
 		} else {
@@ -48,9 +42,10 @@ func addMessages(entry *Entry, w *store.WebSocket, mask *redact.Redactor) {
 	}
 }
 
-// maskMessage also masks binary messages that hold text, because many programs
-// send their JSON like that.
-func maskMessage(m store.Message, mask *redact.Redactor) []byte {
+// Message returns the data of a message, masked if there is a mask. That goes for
+// binary messages that hold text too, because many programs send their JSON like
+// that.
+func Message(m store.Message, mask *redact.Redactor) []byte {
 	if mask == nil {
 		return m.Data
 	}
@@ -76,13 +71,19 @@ func readMessages(e Entry) (*store.WebSocket, error) {
 			Size: max(m.Size, int64(len(data))), Data: data,
 		})
 	}
-	w := store.NewWebSocket(messages)
-	if totals := e.WebSocket; totals != nil {
-		w.CloseCode, w.CloseReason = totals.CloseCode, totals.CloseReason
-		w.Sent, w.Received = credible(totals.Sent, w.Sent), credible(totals.Received, w.Received)
-		w.SentBytes, w.ReceivedBytes = credible(totals.SentBytes, w.SentBytes), credible(totals.ReceivedBytes, w.ReceivedBytes)
-	}
+	w := store.NewWebSocket(slices.Values(messages))
+	e.WebSocket.Restore(w)
 	return w, nil
+}
+
+// Restore writes the totals into a connection that has its messages already.
+func (t *WebSocketTotals) Restore(w *store.WebSocket) {
+	if t == nil {
+		return
+	}
+	w.CloseCode, w.CloseReason = t.CloseCode, t.CloseReason
+	w.Sent, w.Received = credible(t.Sent, w.Sent), credible(t.Received, w.Received)
+	w.SentBytes, w.ReceivedBytes = credible(t.SentBytes, w.SentBytes), credible(t.ReceivedBytes, w.ReceivedBytes)
 }
 
 // credible returns a total from the file. It cannot be less than what the

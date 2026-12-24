@@ -251,20 +251,20 @@ func (u *upstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := io.WriteString(client, "HTTP/1.1 200 OK\r\n\r\n"); err == nil {
-		pipe(client, buffered.Reader, server)
+		pipe(client, buffered.Reader, server, server)
 	}
 }
 
 // pipe copies bytes both ways until the server is done, and closes both sides.
 // It returns how many went up to the server and down to the client.
-func pipe(client net.Conn, fromClient io.Reader, server net.Conn) (up, down int64) {
+func pipe(client net.Conn, fromClient io.Reader, server net.Conn, fromServer io.Reader) (up, down int64) {
 	uploaded := make(chan int64, 1)
 	go func() {
 		n, _ := io.Copy(server, fromClient)
 		closeWrite(server)
 		uploaded <- n
 	}()
-	down, _ = io.Copy(client, server)
+	down, _ = io.Copy(client, fromServer)
 	client.Close() // also unblocks the upload if the server closed first
 	server.Close()
 	return <-uploaded, down

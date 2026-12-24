@@ -15,6 +15,7 @@ import (
 
 	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
+	"github.com/Prateeks16/trafficmcp/internal/network"
 	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
@@ -26,7 +27,8 @@ import (
 //   - Response: the response is complete. The client does not have it yet, so
 //     a client that has its answer will also find the exchange in the store.
 //   - StreamResponseModifier: the body is passed on piece by piece, because it
-//     is large or an event stream. Stored a moment after the last piece.
+//     is large or an event stream, or the simulated network is slow. Stored a
+//     moment after the last piece, so a client can have its answer before that.
 //   - RequestError or HTTPConnectError: it failed.
 //   - Requestheaders: a rule has answered it, see rules.go.
 //   - Any of these: the user has dropped it at a breakpoint, see pause.go. One
@@ -52,6 +54,9 @@ type capture struct {
 
 	programs    *programs
 	breakpoints *breakpoints.List
+
+	network   *network.Network
+	slowdowns sync.Map // the *slowdown of each flow that has one, by flow ID
 }
 
 func (c *capture) Requestheaders(f *proxy.Flow) {
@@ -78,6 +83,7 @@ func (c *capture) Requestheaders(f *proxy.Flow) {
 		c.dialLate(f)
 		return
 	}
+	c.slowRequest(f)
 	c.noteOtherServer(f)
 	if _, other := c.otherServers.Load(f.Id); !other && serverOf(f) != nil && serverOf(f).gone.Load() {
 		f.UseSeparateClient = true
@@ -126,12 +132,14 @@ func (c *capture) Responseheaders(f *proxy.Flow) {
 	length, _ := strconv.ParseInt(f.Response.Header.Get("Content-Length"), 10, 64)
 	f.Stream = f.Stream || length > store.SpillThreshold
 	c.changeResponseHead(f)
+	c.slowResponse(f)
 }
 
 // Response runs when a response has been read completely.
 func (c *capture) Response(f *proxy.Flow) {
 	c.changeResponseBody(f)
 	c.pauseResponse(f)
+	c.slowBody(f, f.Response.Body)
 	s := c.newSession(f)
 	c.spillResponse(&s) // the user can have made it longer
 	c.add(f, s)
@@ -164,11 +172,17 @@ func (c *capture) StreamRequestModifier(f *proxy.Flow, body io.Reader) io.Reader
 	}
 	// This runs for every request. A body that is not streamed is already
 	// complete in f.Request.Body, and wrapping it would hide its length.
+	ctx := f.Request.Raw().Context()
 	if !f.Stream {
+		if c.isSlow(f) {
+			if err := c.slowdownOf(f).transfer(ctx, network.Up, len(f.Request.Body)); err != nil {
+				c.drop(f, err.Error())
+			}
+		}
 		return body
 	}
 	c.noteStreamedRequest(f)
-	upload := &bodyRecorder{source: body, kept: c.store.Record()}
+	upload := &bodyRecorder{source: c.slowdownOf(f).reader(ctx, network.Up, body), kept: c.store.Record()}
 	c.uploads.Store(f.Id, upload)
 	return upload
 }
@@ -178,10 +192,12 @@ func (c *capture) StreamResponseModifier(f *proxy.Flow, body io.Reader) io.Reade
 	if !f.Stream {
 		return body // Response has already stored this flow
 	}
+	keepClient(f)
 	c.noteStreamedResponse(f)
 	c.pauseResponse(f) // only its head, which the client does not have yet
 	c.showGoingOn(f)
-	download := &bodyRecorder{source: body, kept: c.store.Record()}
+	slow := c.slowdownOf(f).reader(f.Request.Raw().Context(), network.Down, body)
+	download := &bodyRecorder{source: slow, kept: c.store.Record()}
 	if r := c.ruledFlow(f); isEventStream(f.Response.Header) && (r == nil || r.paused.about.Waited == 0) {
 		download.start = f.StartTime // after a wait, the times would say nothing about the server
 	}
@@ -196,7 +212,7 @@ func (c *capture) StreamResponseModifier(f *proxy.Flow, body io.Reader) io.Reade
 		s.Error = download.failure()
 		c.add(f, s)
 	}()
-	return download
+	return &lastReader{flow: f, body: download}
 }
 
 func (c *capture) SSEMessage(f *proxy.Flow) {
@@ -229,6 +245,7 @@ func (c *capture) add(f *proxy.Flow, s store.Session) {
 	}
 	c.ruled.Delete(f.Id)
 	c.otherServers.Delete(f.Id)
+	c.slowdowns.Delete(f.Id)
 	c.markReplay(f, &s)
 	id := waiting.id
 	if id != 0 {
@@ -297,6 +314,9 @@ func (c *capture) newSession(f *proxy.Flow) store.Session {
 	r := c.ruledFlow(f)
 	if r != nil {
 		r.describe(&s)
+	}
+	if c.isSlow(f) {
+		c.slowdownOf(f).describe(&s)
 	}
 	if other, found := c.otherServers.Load(f.Id); found && (r == nil || !r.redirected) {
 		s.Server = other.(string)

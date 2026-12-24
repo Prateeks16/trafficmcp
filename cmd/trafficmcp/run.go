@@ -25,6 +25,7 @@ import (
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
 	"github.com/Prateeks16/trafficmcp/internal/mcp"
 	"github.com/Prateeks16/trafficmcp/internal/modelapi"
+	"github.com/Prateeks16/trafficmcp/internal/network"
 	"github.com/Prateeks16/trafficmcp/internal/osint"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/rules"
@@ -47,6 +48,8 @@ type settings struct {
 	rules              string
 	allowChanges       bool
 	prices             string
+	network            string
+	networkHosts       string
 }
 
 func (s *settings) register(flags *flag.FlagSet) {
@@ -79,6 +82,8 @@ func (s *settings) registerCapture(flags *flag.FlagSet) {
 	flags.StringVar(&s.upstream, "upstream", "", "send everything through another proxy at this `address`, http://user:password@host:port; the variable "+upstreamVariable+" does the same, and keeps the password out of the command line")
 	flags.StringVar(&s.upstreamBypass, "upstream-bypass", "", "comma-separated hosts or *.domain patterns to reach without the upstream proxy")
 	flags.StringVar(&s.rules, "rules", "", "start with the rules in this `file`, as the web UI exports them")
+	flags.StringVar(&s.network, "network", "", "simulate a slow `network`: offline, slow-3g, 3g, slow-4g, or numbers in ms and kbit/s such as delay=300,down=1000,up=500")
+	flags.StringVar(&s.networkHosts, "network-hosts", "", "comma-separated hosts or *.domain patterns that -network slows down; all by default")
 	flags.BoolVar(&s.noAutoPassthrough, "no-auto-passthrough", false, "keep trying to decrypt hosts after a client rejects TLS")
 }
 
@@ -100,6 +105,25 @@ func (s settings) upstreamProxy() (*url.URL, error) {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return proxy, nil
+}
+
+// slowNetwork returns the simulated network, which slows nothing without the flag.
+func (s settings) slowNetwork() (*network.Network, error) {
+	simulated := network.New()
+	if s.network == "" {
+		if s.networkHosts != "" {
+			return nil, errors.New("-network-hosts needs -network")
+		}
+		return simulated, nil
+	}
+	wanted, err := network.Parse(s.network, s.networkHosts)
+	if err == nil {
+		_, err = simulated.Set(wanted)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("-network: %w", err)
+	}
+	return simulated, nil
 }
 
 // modelPrices returns the list prices, with the changes of the user.
@@ -157,6 +181,7 @@ type capture struct {
 	proxyListener      net.Listener
 	rules              *rules.Set
 	breakpoints        *breakpoints.List
+	network            *network.Network
 	ca                 *ca.CA
 	restoreMemoryLimit func()
 }
@@ -170,6 +195,10 @@ func newCapture(s settings) (result *capture, err error) {
 		if err := ruleSet.Load(s.rules); err != nil {
 			return nil, fmt.Errorf("-rules: %w", err)
 		}
+	}
+	simulated, err := s.slowNetwork()
+	if err != nil {
+		return nil, err
 	}
 	authority, err := openCA()
 	if err != nil {
@@ -204,7 +233,7 @@ func newCapture(s settings) (result *capture, err error) {
 	proxy, err := engine.New(engine.Options{
 		CA: authority, Store: sessions, Passthrough: patterns, NoAutoPassthrough: s.noAutoPassthrough,
 		Upstream: upstream, UpstreamBypass: strings.Split(s.upstreamBypass, ","), Rules: ruleSet,
-		Breakpoints: paused,
+		Breakpoints: paused, Network: simulated,
 	})
 	if err != nil {
 		return nil, err
@@ -228,6 +257,7 @@ func newCapture(s settings) (result *capture, err error) {
 		proxyListener:      proxyListener,
 		rules:              ruleSet,
 		breakpoints:        paused,
+		network:            simulated,
 		ca:                 authority,
 		restoreMemoryLimit: setMemoryLimit(maxMemory),
 	}, nil
@@ -283,6 +313,7 @@ func newApp(s settings, apiListener net.Listener) (*app, error) {
 		api: api.NewServer(api.Options{
 			Store: proxy.sessions, MCP: mcp.NewHTTPHandler(mcpServer), Mask: mask,
 			Rules: proxy.rules, Send: proxy.proxy.Replay, Breakpoints: proxy.breakpoints, AgentsMayWrite: s.allowChanges, Models: models,
+			Network: proxy.network,
 		}),
 		apiListener:    apiListener,
 		mcp:            mcpServer,
@@ -308,6 +339,13 @@ func (a *app) printAddresses(out io.Writer) {
 	fmt.Fprintf(out, "CA certificate: %s\n", a.ca.CertPath())
 	if active, _, _ := a.rules.Changes(); active > 0 {
 		fmt.Fprintf(out, "Rules:          %d on, see the web UI\n", active)
+	}
+	if simulated, _, _ := a.network.Now(); a.network.On() {
+		hosts := "all hosts"
+		if len(simulated.Hosts) > 0 {
+			hosts = strings.Join(simulated.Hosts, ", ")
+		}
+		fmt.Fprintf(out, "Network:        simulated for %s: %s\n", hosts, simulated)
 	}
 	if a.agentsMayWrite {
 		fmt.Fprintln(out, "Agents:         can change traffic and send captured requests again (-allow-changes)")

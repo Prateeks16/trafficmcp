@@ -31,12 +31,18 @@ type pauseLab struct {
 
 func newPauseLab(t *testing.T, list ...rules.Rule) *pauseLab {
 	t.Helper()
+	return newPauseLabWith(t, Options{}, list...)
+}
+
+func newPauseLabWith(t *testing.T, opts Options, list ...rules.Rule) *pauseLab {
+	t.Helper()
 	l := &pauseLab{t: t, set: rules.NewSet(redact.New(nil)), list: breakpoints.NewList()}
 	if err := l.set.Import(list); err != nil {
 		t.Fatal(err)
 	}
 	l.list.Open()
-	l.engine, l.store, l.client = startEngine(t, Options{InsecureUpstream: true, Rules: l.set, Breakpoints: l.list})
+	opts.InsecureUpstream, opts.Rules, opts.Breakpoints = true, l.set, l.list
+	l.engine, l.store, l.client = startEngine(t, opts)
 	return l
 }
 

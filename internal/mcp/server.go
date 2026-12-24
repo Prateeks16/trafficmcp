@@ -132,7 +132,7 @@ func (t *tools) register(server *mcp.Server) {
 		"Lists captured requests, newest first, one line of about 60 characters each. Returns 50 lines unless limit says otherwise, and says how to get older ones. "+filterHelp,
 		t.listRequests)
 	add(server, "get_request",
-		"Shows one request and its response: URL, status, times, headers, and the first 4 KB of each body. Instead of a large JSON body, it shows an outline of at most 1,500 characters. For a WebSocket connection, it shows the last 10 messages. For a call to a language model, it shows the model, tokens, cost, last message and reply instead of the bodies. Read more with get_body.",
+		"Shows one request and its response: URL, status, times, headers, and the first 4 KB of each body. Instead of a large JSON body, it shows an outline of at most 1,500 characters. For a WebSocket connection, it shows the last 10 messages. For a call to a language model, it shows the model, tokens, cost, last message and reply instead of the bodies. Read more with get_body. To find out why one request worked and another did not, pass the ID of the other as compare_with: then you get only what differs in their URL, status, headers and bodies, usually under 2,000 characters.",
 		t.getRequest)
 	add(server, "get_body",
 		"Reads a part of a request or response body as text, after decompression. Returns 4096 bytes unless limit says otherwise (at most 65536), and the offset of the next part. Binary bodies are only described. The part \"messages\" lists the messages of a WebSocket connection, oldest first. The part \"conversation\" has a call to a language model as readable text.",
@@ -150,7 +150,7 @@ func (t *tools) register(server *mcp.Server) {
 		"Returns a curl command that repeats a captured request, for a POSIX shell such as bash. Usually under 1,000 characters. Masked secrets are listed, to be filled in by the user.",
 		t.exportCurl)
 	no := false // it does not contact the internet
-	addTool(server, "export_har", "Writes a masked HAR file and returns its path and entry count. "+filterHelp, mcp.ToolAnnotations{OpenWorldHint: &no}, t.exportHAR)
+	addTool(server, "export_har", "Writes a masked HAR file, or a SAZ file for Fiddler, and returns its path and entry count. "+filterHelp, mcp.ToolAnnotations{OpenWorldHint: &no}, t.exportHAR)
 }
 
 // add registers a tool that only reads. The type of its arguments, In, is a struct, and the SDK

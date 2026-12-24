@@ -88,7 +88,7 @@ Programs also learn from these variables which certificates to trust, so you do 
 
 ### One command: `trafficmcp record`
 
-This runs a command with the same variables, and saves its requests as a [HAR file](#har-files) when it ends. It needs no other terminal and no running trafficmcp, so it also fits into scripts and CI jobs:
+This runs a command with the same variables, and saves its requests as a [HAR file](#har-and-saz-files) when it ends. It needs no other terminal and no running trafficmcp, so it also fits into scripts and CI jobs:
 
 ```sh
 trafficmcp record -har out.har -- npm test
@@ -98,9 +98,9 @@ trafficmcp record -har out.har -- npm test
 trafficmcp: 42 requests, 3 failed, saved to out.har
 ```
 
-- Without `-har`, the file is `trafficmcp.har`. It is also saved if the command fails or is interrupted. If it cannot be replaced at the end, for example because another program has it open, a message names the file that has the requests instead.
+- Without `-har`, the file is `trafficmcp.har`. With a name that ends in `.saz`, it is a [file for Fiddler](#har-and-saz-files). It is also saved if the command fails or is interrupted. If it cannot be replaced at the end, for example because another program has it open, a message names the file that has the requests instead.
 - "Failed" counts what the web UI counts: a status of 400 or more, or no answer.
-- Secrets in text are masked, as in every [HAR export](#har-files). `-unmask-all` saves the original values. `-unmask`, `-passthrough`, `-upstream`, `-rules`, `-max-memory` and `-max-disk` work as for `start`.
+- Secrets in text are masked, as in every [HAR export](#har-and-saz-files). `-unmask-all` saves the original values. `-unmask`, `-passthrough`, `-upstream`, `-rules`, `-network`, `-max-memory` and `-max-disk` work as for `start`.
 - Requests to `localhost` go past the proxy, unless you add `-local`. Programs written in Go never use a proxy for `localhost`, not even with `-local`. For them, use a host name of your own that points to `127.0.0.1`. With `-upstream`, name it in `-upstream-bypass` too.
 - Programs that ignore the proxy variables are not recorded. If nothing was recorded, a message says so.
 
@@ -180,7 +180,7 @@ With `-keep`, a normal exit leaves the proxy setting and reverse rule on the dev
 
 `trafficmcp start` serves a page at `http://127.0.0.1:8889/`. It has a sidebar and three views.
 
-**The sidebar** lists every host as a folder with its endpoints inside, how many requests each one got, and a mark when some went wrong: a red disc for server errors and failures, an orange ring for 4xx. Click a host to see only that host, or an endpoint to open its requests in the Log. What you picked appears as a label next to the filter, and works together with it. Unlike the `host:` filter, it tells ports apart, so `localhost:3000` and `localhost:4010` are two hosts. A HAR export follows the filter only, not this label.
+**The sidebar** lists every host as a folder with its endpoints inside, how many requests each one got, and a mark when some went wrong: a red disc for server errors and failures, an orange ring for 4xx. Click a host to see only that host, or an endpoint to open its requests in the Log. What you picked appears as a label next to the filter, and works together with it. Unlike the `host:` filter, it tells ports apart, so `localhost:3000` and `localhost:4010` are two hosts. An export follows the filter only, not this label.
 
 **Overview** answers "is anything broken?" for the last 5 minutes (or 15 minutes, an hour, or everything). The first line says how many requests there were, how many failed (any 4xx, 5xx or missing answer), and when the page last got something new. Requests appear by themselves; the round arrow (or `R`) loads them all again. Under it, failures are grouped by endpoint (`/users/41` and `/users/42` count as `/users/:id`); click a group to see its requests in the Log, with the newest one open. A timeline and a status bar show the traffic, and a host list shows requests, errors, p50 and p95 times per host; click a host to see only that one.
 
@@ -188,7 +188,9 @@ With `-keep`, a normal exit leaves the proxy setting and reverse rule on the dev
 
 **Edit and send** opens the selected request in a form: change the method, the address, the headers or the body, and press **Send** (or Ctrl+Enter). **New request** (or `N`) starts with an empty form. The request goes through the proxy like any other, so rules apply to it, and it is captured with the mark `sent`. Then the new response opens, and beside it the tab **Answer of #12** has the old one. Redirects are not followed. A binary or incomplete body stays as it was captured, unless you replace it with a text. **Cancel** stops waiting for the answer. Requests to trafficmcp itself are refused.
 
-**Rules** lists the [rules](#rules) that change traffic. While any of them are on, every view says so under the top bar. It also says how many exchanges wait at a [breakpoint](#breakpoints).
+**Compare** (or `C`) answers why one request worked and another did not. Press it on the first request, select the second one, and press it again. Ctrl and a click on another row does the same at once. The two then stand side by side: address, status, time, headers and bodies, with a `≠` in front of what differs. **Show all** adds what is the same. JSON is compared by its values, so the order of the names does not matter, and other texts line by line. Of a binary body you see the size and a SHA-256 (its first 16 digits). Times count as different from twice as long and 100 ms on.
+
+**Rules** lists the [rules](#rules) that change traffic, and has the [simulated network](#slow-networks) over them. While any of them are on, every view says so under the top bar. It also says how many exchanges wait at a [breakpoint](#breakpoints).
 
 The box at the top filters the Overview and the Log. All terms must match:
 
@@ -208,13 +210,14 @@ The box at the top filters the Overview and the Log. All terms must match:
 | --- | --- |
 | O, L, U | opens the Overview, the Log, or the Rules |
 | N | writes a new request |
+| C | picks the selected request to compare it, or compares it with the one picked before |
 | Up, Down | selects another request |
 | Enter | goes to the response, and Esc goes back |
 | S | shows or hides the sidebar |
 | / | goes to the filter |
 | Esc | clears the filter and what you picked, to show all requests |
 
-**The request details and copied commands show original values**, including passwords and tokens. The toolbar exports HAR files with text secrets masked by default.
+**The request details and copied commands show original values**, including passwords and tokens. The toolbar exports files with text secrets masked by default.
 
 Headers are sorted by name. The order in which they were sent is not known.
 
@@ -321,6 +324,33 @@ Nothing waits forever:
 
 You edit the body as text, without compression, and trafficmcp fits `Content-Length` and `Content-Encoding`. Bodies over 1 MB and event streams pass piece by piece: only their status, address and headers can change. The time that something waited is shown apart from the time of the server, and is `blocked` in HAR files.
 
+## Slow networks
+
+How does a program behave on a train? Choose a network at the top of the **Rules** view, or start with one:
+
+```sh
+trafficmcp start -network slow-3g
+trafficmcp start -network 3g -network-hosts api.example.com,*.cdn.example.com
+trafficmcp record -network delay=300,down=1000,up=500 -- npm test
+```
+
+| Network | Delay | Down | Up | The numbers are those of |
+| --- | --- | --- | --- | --- |
+| `offline` | - | - | - | |
+| `slow-3g` | 2000 ms | 400 kbit/s | 400 kbit/s | [Chrome DevTools](https://github.com/ChromeDevTools/devtools-frontend/blob/main/front_end/core/sdk/NetworkManager.ts), which calls it 3G today |
+| `3g` | 1125 ms | 1440 kbit/s | 691 kbit/s | [WebPageTest](https://github.com/catchpoint/WebPageTest/blob/master/www/settings/connectivity.ini.sample) (300 ms, 1600 and 768 kbit/s), changed as DevTools does it |
+| `slow-4g` | 562 ms | 1440 kbit/s | 675 kbit/s | Chrome DevTools |
+| your own | `delay=` in ms | `down=` in kbit/s | `up=` in kbit/s | what you leave out has no limit |
+
+- **It works as in DevTools.** Each request waits for the delay once, and then the bodies pass at the given speed. So 1 MB takes about 7 seconds with `3g`. The delay is longer than that of a real network, because it stands for all the round trips that opening a connection takes.
+- **All requests share the speed**, as they would share one line: two downloads at a time take twice as long. That counts for HTTP/1.1, HTTP/2, event streams, uploads, answers of rules, WebSocket messages and connections that pass through without decryption. Upload and download do not share.
+- **You can change it at any time**, also while something is under way. A transfer that is not finished goes on at the new speed. If the network goes offline, it breaks off, and so do requests that still wait for the delay or for their answer. New ones get no answer.
+- **Every view says so** while it is on, with a button to turn it off. A session that was slowed has a note in the details, the word `slowed` in the changes feed and for agents, and `_slowed` in HAR files, with about how much time it added. So nobody has to look for the reason at the server.
+
+It is off by default, and costs nothing then. Agents cannot turn it on. With `-allow-changes`, they can make a rule with a delay.
+
+It has [limits](#known-limits).
+
 ## WebSocket
 
 A WebSocket connection (`ws://` or `wss://`) appears as soon as it is open, with the status 101 and the type `websocket`. The **Messages** tab shows what went over it, and new messages while it stays open. The filter `type:websocket` finds these connections.
@@ -329,18 +359,27 @@ trafficmcp keeps the newest 1,000 messages of each connection, up to 1 MiB toget
 
 The client and the server agree on everything between themselves, such as cookies, the subprotocol, or a refusal like 401. There is one exception: trafficmcp takes the offer to compress messages (`Sec-WebSocket-Extensions`) out of the request, so that it can read them. The captured request still shows it.
 
-## HAR files
+## HAR and SAZ files
 
-Use **Export HAR** to download the sessions that match the current web filter. Use **Import HAR** to open a HAR from Chrome DevTools, Firefox or another trafficmcp instance. Imported sessions get new IDs and appear as `imported` in the table and the changes feed.
+HAR is the format of browsers and most tools, and SAZ is the one of Fiddler. Use **Export** to download the sessions that match the current web filter, in one of the two. Use **Import** to open a HAR from Chrome DevTools or Firefox, a SAZ from Fiddler, or a file from another trafficmcp instance. Imported sessions get new IDs and appear as `imported` in the table and the changes feed.
 
 The CLI uses the running proxy. Pass `-api` if it listens on a different port.
 
 ```sh
 trafficmcp har export -o login.har method:POST host:example.com
 trafficmcp har import login.har
+trafficmcp saz export -o login.saz method:POST host:example.com
+trafficmcp saz import login.saz
 ```
 
-Without `-o`, the CLI writes the HAR to stdout and reports the masking mode on stderr. HAR exports use the same masking rules as MCP for text. Binary payloads are included. Use `har export -unmask` or `GET /api/har?unmask=1` when you need original values. The loopback API accepts a HAR up to 512 MiB in `POST /api/har`. WebSocket messages are stored as Chrome does it, in `_webSocketMessages`, and an import brings them back. The name of the program that sent a request is in `_process`. Imports skip malformed entries and unsupported schemes such as `data:`, and report both counts plus the first skip reason. A damaged JSON stream stops the import and leaves any earlier entries in the session list.
+Without `-o`, the CLI writes the HAR to stdout and reports the masking mode on stderr. HAR exports use the same masking rules as MCP for text. Binary payloads are included. Use `har export -unmask` or `GET /api/har?unmask=1` when you need original values. The loopback API accepts a HAR up to 512 MiB in `POST /api/har`, from programs such as curl and from its own page, but not from other pages in a browser. WebSocket messages are stored as Chrome does it, in `_webSocketMessages`, and an import brings them back. The name of the program that sent a request is in `_process`. Imports skip malformed entries and unsupported schemes such as `data:`, and report both counts plus the first skip reason. A damaged JSON stream stops the import and leaves any earlier entries in the session list.
+
+All of that goes for SAZ files too, with `/api/saz` in the API. A SAZ also keeps the comments that somebody wrote in Fiddler, which the details show, and the PID of the program. Some things are different:
+
+- Bodies are stored as they were sent, so they can be compressed. Only a text in which something was masked is stored without compression, and its headers fit that.
+- What Fiddler has no place for, such as the rules that took part, is in a session flag named `x-trafficmcp`. Fiddler ignores it, and an import here brings it back.
+- An import unpacks at most 128 MiB for one part of a request, and never writes a file under a name from the archive. It stops after 4 GiB in all, where the compressed data counts as well. One request with the largest parts can need 400 MB of memory for a moment.
+- An archive with a password opens in the terminal: put the password into the variable `TRAFFICMCP_SAZ_PASSWORD`, and run `trafficmcp saz import`. The archive has to be encrypted with AES, as in WinZip. The web UI cannot open such archives, and trafficmcp cannot save them.
 
 ## Capture storage
 
@@ -429,13 +468,13 @@ The agent sees nothing until the program it works on uses the proxy. In the term
 | Tool | What it returns |
 | --- | --- |
 | `list_requests` | captured requests, newest first, one line each; a model call has its tokens at the end |
-| `get_request` | one request and its response: headers, and the start or an outline of each body, or the last messages of a WebSocket. For a [model call](#model-calls), the tokens, the cost, the last message and the reply instead |
+| `get_request` | one request and its response: headers, and the start or an outline of each body, or the last messages of a WebSocket. For a [model call](#model-calls), the tokens, the cost, the last message and the reply instead. With `compare_with` and the ID of another request, only what differs between the two |
 | `get_body` | any part of a body, of the list of WebSocket messages, or of the conversation of a model call, as text |
 | `search` | requests that contain a text, also in WebSocket messages, with a snippet |
 | `changes_since` | what is new since the last call |
 | `wait_for_request` | the next request that matches, as soon as it has finished |
 | `export_curl` | a `curl` command that repeats a request |
-| `export_har` | the path and entry count of a masked HAR saved locally |
+| `export_har` | the path and entry count of a masked HAR saved locally, or of a SAZ if the path ends in `.saz` |
 
 Most tools take a filter, in the same language as the [web UI](#web-ui).
 
@@ -488,6 +527,8 @@ trafficmcp start -unmask X-Api-Key -unmask code
 
 The secrets of a request are masked in all of its exchange: when the server repeats your key in an error text, a header or a WebSocket message, that is masked too, also decoded, for example from base64 or `%2F`. If a text was cut off inside of a secret, its start is masked from 6 characters on.
 
+When an agent compares two requests, the secrets of both are masked in both. An exception is a secret with a space, `&` or `"` inside that the other request repeats: its end can show there, as it does when that request is read alone. The agent still learns whether two masked values are the same, as that is often the reason why one request failed. That counts for whole values, and not for a single letter of a usual key. But a secret that is made of several parts, such as a cookie with `;`, the lines of a private key or a value of more than 256 characters, can be checked part by part. So an agent that can send requests of its own can check a guess of a whole secret. That is hopeless for a key, but not for a PIN with 4 digits.
+
 Masking goes by names and known patterns, so it cannot find every secret. It shows:
 
 - a secret that nothing gives away, such as one in a URL path or in the middle of a sentence, if the same request does not also have it in a place like the ones above
@@ -516,13 +557,15 @@ Short plain words from cookies and from the parameters `code` and `key`, such as
 - **Secrets in a replay** are masked like those of [other exchanges](#secrets). In addition, the secrets of the original request and of its response are masked. New ones in a format without names, such as CSV, are not found. If a body has more than the 1 MB that is searched, the answer to the replay says so.
 - **The program of a request** can be missing, for one that ends right after its request, more so on macOS, and on Linux for programs of other users. A program that sends its requests through another local proxy shows as that proxy. Looking it up takes a fraction of a millisecond for each new connection, so thousands of short connections in a row take about twice as long as without it. Connections that stay open are not affected.
 - **Model calls** are not decoded for Amazon Bedrock, Google Vertex AI, the own API of Ollama (`/api/chat`), calls over WebSocket, batches, and bodies over 32 MB. A request of 30 MB with nothing but tiny parts can need several GB of memory for a moment when you open it. The cost leaves out fees for tools that run on the server, discounts and taxes. Who pays for a subscription still sees the list price. The time to the first token is not known for compressed streams and for HAR files. A stream without token counts has no cost; OpenAI sends them only if the program sets `stream_options.include_usage`.
+- **Slow networks** are simulated for whole requests, not for packets: only bodies count, not headers and TLS, and nothing gets lost on the way. An upload up to 1 MB, and a response up to 1 MB that a rule has to see as a whole, arrive all at once, after the time that they take. An idle connection breaks off with the first byte after the network has gone offline, not at once. A connection that passes through, or a WebSocket, waits for the delay only when it opens. A small response appears in the list a moment after the program has it, as a large one always does.
+- **Comparing two requests** covers the first 4 MB of a text, and lists up to 200 differences or lines for each body (an agent gets 40 and 60). The items of a JSON list are matched by their position after what is the same at both ends, so a list in another order differs in each item. Two texts with more than 400 changed lines stand one after the other, without a match of their lines. All fields of a form or a URL after the first 10,000 count as one. For an agent, a value with several parts under a secret name, such as a list of passwords, counts as one too. The messages of WebSockets are only counted. Whatever was left out is said below the body.
 - **An upstream proxy** cannot come from a proxy script (PAC file), use SOCKS, or need a login with NTLM or Kerberos.
 - **`trafficmcp phone` is experimental.** It is untested on real Android devices. iOS is not supported.
 - The proxy and the API accept connections from this machine only.
 
 ## Good to know
 
-- Captured requests can contain passwords, cookies and tokens. They stay in memory or the run's private body directory, and the API answers only to this machine. The web UI, `trafficmcp changes` and the detail API show original values. MCP and HAR export mask by default.
+- Captured requests can contain passwords, cookies and tokens. They stay in memory or the run's private body directory, and the API answers only to this machine. The web UI, `trafficmcp changes` and the detail API show original values. MCP and exports mask by default.
 - The folder of the CA certificate also holds its private key (`trafficmcp-ca.key`). Never share that file.
 - Only `trafficmcp trust` and `untrust` change which certificates your system trusts, and only `-system-proxy` changes its proxy settings.
 

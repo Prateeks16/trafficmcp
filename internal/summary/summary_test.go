@@ -52,6 +52,15 @@ func TestLine(t *testing.T) {
 			"15 101 GET a/ 0B 0ms websocket messages=1 imported",
 		},
 		{
+			"a slow network",
+			store.Session{
+				ID: 17, Status: 200, Method: "GET", URL: "https://api.example.com/v1/users",
+				ResponseSize: 1234, Duration: 2100 * time.Millisecond, ResponseHeader: header("application/json"),
+				Slowed: &store.Slowdown{Network: "3G", Added: 2 * time.Second},
+			},
+			"17 200 GET api.example.com/v1/users 1.2KB 2.1s json slowed",
+		},
+		{
 			"failed request has no status",
 			store.Session{
 				ID: 13, Method: "GET", URL: "https://api.example.com/v1/users",

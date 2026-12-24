@@ -90,19 +90,19 @@ Geist for the interface, Geist Mono for data (hosts, paths, methods, headers, bo
 
 ## Layout
 
-- **Top bar**: sidebar button, name, the Overview/Log/Rules switch in the middle, the live state and the HAR buttons.
-- **Notice**: a grey line under the top bar, in every view and at every width. It is there only while rules are on (how many, with a link), while something waits at a breakpoint (how many, with Show and Continue all), or while agents can change traffic. The title of the page has the number that waits too.
+- **Top bar**: sidebar button, name, the Overview/Log/Rules switch in the middle, the live state, Import and Export. Export opens a menu with the formats, HAR and SAZ.
+- **Notice**: a grey line under the top bar, in every view and at every width. It is there only while rules are on (how many, with a link), while the network is simulated (its numbers, with Turn off), while something waits at a breakpoint (how many, with Show and Continue all), or while agents can change traffic. The title of the page has the number that waits too.
 - **Sidebar** (17rem): Find, All requests, then hosts as folders. Local hosts come first and start open; the rest are alphabetical. The order never follows the traffic, so nothing moves under the mouse.
 - **Filter bar**: the scope label, the filter, and the count. In the Log, New request too.
 - **Overview**: one line (requests, failed, and a smaller last updated with Refresh beside it), then Problems beside Traffic, Model calls and Hosts (one column under 1180px). Model calls is there only if the window has some: a sentence with the sum, then a line for each model, the most expensive first.
-- **Log**: the table above, request and response side by side below. Notes about rules and replays stand over both halves. When the table is narrower than 1000px, the Program column hides first; the details still have it. The request form, for sending and for breakpoints, has the same place: address and headers on the left, the body on the right.
-- **Rules**: the list from top to bottom, as the rules apply, and the form for one of them beside it. The filter bar is not here, as it would do nothing.
+- **Log**: the table above, request and response side by side below. Notes about rules and replays stand over both halves. When the table is narrower than 1000px, the Program column hides first; the details still have it. The comparison of two requests has the same place. So has the request form, for sending and for breakpoints: address and headers on the left, the body on the right.
+- **Rules**: the list from top to bottom, as the rules apply, and the form for one of them beside it. Over the list is the simulated network, in one line, with a second one for its numbers: it changes all traffic, so it belongs here and needs no room in the top bar. The filter bar is not here, as it would do nothing.
 - **Status bar**: the keys, and which requests are in view.
 - Under 900px the sidebar lies over the page and starts closed. The Rules view then shows the list or the form, not both. Under 640px request and response stack.
 
 ## Elevation & Depth
 
-Flat. Only what lies over the page has a shadow: the sidebar in a narrow window, the filter error and the message at the bottom.
+Flat. Only what lies over the page has a shadow: the sidebar in a narrow window, the filter error, the menu under Export and the message at the bottom.
 
 ## Shapes
 
@@ -116,10 +116,13 @@ Flat. Only what lies over the page has a shadow: the sidebar in a narrow window,
 - **Marks.** A word in a grey frame: `rule`, `mock`, `file`, `block`, `manual`, `edited`, `sent`, `replay` on a request, `agent` on a rule. Never tinted.
 - **Rule.** A switch, the name, what it matches in Geist Mono, what it does in quiet text, then the buttons to move and delete it. A click on the text opens the form.
 - **Form.** Labels over the fields, one column, only the fields of the chosen action. Save and Cancel stay in view at the top. A mistake is written in red under its field, and the focus goes there.
+- **Network.** A choice, the hosts, Apply. The numbers of a preset are in view, but quiet and not to be edited. Nothing changes before Apply. What the user is writing stays when another page changes the network.
 - **Request form.** One for a new request, a captured one, and what waits at a breakpoint. The buttons are at the top, the main one last. A body that cannot be edited is one line that says why, with a link to write a text instead. While a request is under way, the fields are quiet and Cancel stops it.
+- **Comparison.** Three columns: the name, then one for each request, with the two requests in a line that stays at the top. Under 640px the name stands over the two values. What differs has a `≠` in front, a bold name and a grey ground, never a tint: different is not wrong. In texts, `−` and `+` mark the lines, as in diff. Only the differences are in view at first, each part says how many more are the same, and Show all adds them. A value that one of the two lacks is the word missing, in italics.
 - **Waiting.** The word in the status column, with a ring in place of the dot, in the colour of text: nothing has gone wrong. The form says in how much time it goes on by itself. Edits stay when another row is selected, and so do both texts when the form changes between the request and an answer to it. If the wait ends before the user is done, the text stays in view, quiet and without the buttons that decide, and the title says what happened. For an edit that is out of view, a message offers to show it.
 - **Message.** At the bottom, over the page. Nothing asks "are you sure?": deleting a rule and closing a changed form offer Undo for 20 seconds, also with Ctrl+Z. A message about a lost edit comes back after another one that took its place.
 - **Answer of #12.** A tab beside Query for a request that repeats another one: the old answer, next to the new one. It opens by itself after Send.
+- **Menu.** A short list under the button that opened it, each choice with a few quiet words. It is a `popover`, so the browser closes it on Esc and on a click elsewhere.
 - **Tabs.** Text with a 2px line under the open one, and the number of headers or query fields.
 - **Model.** The first tab on both sides for a call to a language model, open by itself until the user picks another one. Left is the conversation: who in bold with the number of the message, a line between turns, tool calls named in quiet text. Right are the facts as names and values, then the reply. No colours for roles. Text stays as it was sent, without Markdown.
 - **Fold.** A text over 1,500 characters or 25 lines starts closed: its beginning, then its size in quiet text. Open, a line on the left holds it together.

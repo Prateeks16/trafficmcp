@@ -4,7 +4,7 @@
 // until Ctrl-C.
 // "trafficmcp mcp" is what an agent starts: an MCP server on stdin and stdout.
 // "trafficmcp changes" asks a running proxy what it has captured.
-// "trafficmcp record" runs one command and saves its requests as a HAR file.
+// "trafficmcp record" runs one command and saves its requests as a file.
 //
 // The others help to get traffic into the proxy. "trafficmcp trust" and
 // "untrust" are about the CA certificate, "trafficmcp env" sets up a terminal,
@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Prateeks16/trafficmcp/internal/archive"
 	"github.com/Prateeks16/trafficmcp/internal/demo"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
 	"github.com/Prateeks16/trafficmcp/internal/mcp"
@@ -41,7 +42,8 @@ const usage = `Usage:
   trafficmcp mcp       run the MCP server for an agent, and the proxy if needed
   trafficmcp changes   list what a running proxy has captured
   trafficmcp har       export or import a HAR file
-  trafficmcp record    run a command, and save its requests as a HAR file
+  trafficmcp saz       export or import a SAZ file, the format of Fiddler
+  trafficmcp record    run a command, and save its requests as a HAR or SAZ file
   trafficmcp version   print build information
 
   trafficmcp trust     make this system trust the CA certificate (-status: ask)
@@ -55,6 +57,12 @@ Rules change traffic: they mock, block, delay or change requests. Make them in
 the web UI, or load a file with -rules. They can also pause a request until you
 have edited it there. With -allow-changes on "start" or "mcp", agents can make
 rules too, and send captured requests again.
+
+The flag -network simulates a slow connection, such as slow-3g, or none at all. The
+web UI can change that at any time, under Rules.
+
+The variable TRAFFICMCP_SAZ_PASSWORD has the password for a protected file that
+"trafficmcp saz import" reads.
 
 Calls to language models show as conversations, with their tokens and about what
 they cost at list prices. The flag -prices loads other prices from a file.
@@ -80,7 +88,9 @@ func main() {
 	case "version", "-version":
 		printVersion()
 	case "har":
-		err = harCommand(ctx, args)
+		err = archiveCommand(ctx, archive.HAR, args)
+	case "saz":
+		err = archiveCommand(ctx, archive.SAZ, args)
 	case "changes":
 		err = changes(args)
 	case "record":
@@ -272,6 +282,9 @@ func printIgnored(out io.Writer, s settings) {
 	}
 	if s.rules != "" {
 		fmt.Fprintln(out, "-rules has no effect here. Import the file in the web UI of that trafficmcp.")
+	}
+	if s.network != "" {
+		fmt.Fprintln(out, "-network has no effect here. Choose the network in the web UI of that trafficmcp, under Rules.")
 	}
 	if s.allowChanges {
 		fmt.Fprintln(out, "-allow-changes has no effect here. Whether agents can change traffic depends on how that trafficmcp was started.")

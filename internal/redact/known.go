@@ -312,14 +312,57 @@ func (r *Redactor) HasKnown(text string) bool {
 // The user can have unmasked a name whose value is one of the known secrets. That
 // is a decision to see it. So where its value is shown, it is not masked.
 func (r *Redactor) masked(text string, find func(*Redactor) []change) string {
-	if r.known == nil {
-		return rewrite(text, find(r))
+	return rewrite(text, r.changes(text, find))
+}
+
+func (r *Redactor) changes(text string, find func(*Redactor) []change) []change {
+	if r.known == nil && r.others == nil {
+		return find(r)
 	}
 	var shown []string
 	noting := *r
 	noting.shown = &shown
 	changes := find(&noting)
-	return rewrite(text, append(changes, r.known.find(text, shown, r.cut)...))
+	if r.known != nil {
+		changes = append(changes, r.known.find(text, shown, r.cut)...)
+	}
+	if r.others != nil {
+		changes = r.findOthers(text, changes, shown)
+	}
+	return changes
+}
+
+// WithOthers returns a Redactor that also masks the secrets of another exchange, for
+// an answer that shows both.
+//
+// An agent can write one of the two itself, with its guesses as "secrets" or as the
+// text. So no answer may depend on whether a part of a secret was right: these count
+// only as a whole, never at the end of a text that was cut off (see Cut), and only in
+// the parts of the text that are shown anyway. If "token=h" could match over the
+// border of a masked value, the mask would grow for the right letter.
+func (r *Redactor) WithOthers(secrets *Secrets) *Redactor {
+	if secrets == nil || len(secrets.forms) == 0 {
+		return r
+	}
+	other := *r
+	other.others = secrets
+	return &other
+}
+
+// findOthers adds what WithOthers masks to the changes of a text.
+func (r *Redactor) findOthers(text string, changes []change, shown []string) []change {
+	changes = merge(text, changes)
+	var found []change
+	start := 0
+	search := func(end int) {
+		found = append(found, moved(r.others.find(text[start:end], shown, false), start)...)
+	}
+	for _, own := range changes {
+		search(own.start)
+		start = own.end
+	}
+	search(len(text))
+	return append(changes, found...)
 }
 
 // find finds the secrets in a text, except in the values that are shown. With cut,

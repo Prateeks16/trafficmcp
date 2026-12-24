@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -136,6 +137,25 @@ func TestSecretsCountTowardTheCap(t *testing.T) {
 	}
 	if got := ids(st.Since(0)); len(got) != 1 {
 		t.Errorf("IDs = %v, want only the last one", got)
+	}
+}
+
+// An import can fill any of these with a megabyte.
+func TestAllTextsCountTowardTheCap(t *testing.T) {
+	text := strings.Repeat("a", 2000)
+	for name, s := range map[string]Session{
+		"Comment": {Comment: text}, "TunnelReason": {TunnelReason: text}, "ServerIP": {ServerIP: text}, "Connection": {Connection: text}, "Server": {Server: text},
+		"Error": {Error: text}, "URL": {URL: text}, "AskedURL": {AskedURL: text}, "Method": {Method: text}, "Proto": {Proto: text},
+		"CloseReason": {WebSocket: &WebSocket{CloseReason: text}}, "Rules": {Rules: []RuleUse{{Note: text}}}, "header": {RequestHeader: http.Header{"A": {text}}},
+	} {
+		st := NewWithDisk(t.TempDir(), 3000, 1000) // enough for one, but not for two
+		for range 2 {
+			st.Add(s)
+		}
+		if got := ids(st.Since(0)); len(got) != 1 {
+			t.Errorf("%s: IDs = %v, want only the last one", name, got)
+		}
+		st.Close()
 	}
 }
 

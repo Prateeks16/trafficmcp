@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,12 +16,12 @@ import (
 
 func webSocketSession() store.Session {
 	at := time.Date(2026, 12, 19, 10, 0, 0, 123_456_000, time.UTC)
-	w := store.NewWebSocket([]store.Message{
+	w := store.NewWebSocket(slices.Values([]store.Message{
 		{Time: at, FromClient: true, Size: 32, Data: []byte(`{"password":"hunter2","say":"hi"}`[:32])},
 		{Time: at.Add(time.Second), Size: 2, Data: []byte("ok")},
 		{Time: at.Add(2 * time.Second), Binary: true, Size: 3, Data: []byte{0, 0xff, 1}},
 		{Time: at.Add(3 * time.Second), Binary: true, Size: 22, Data: []byte(`{"password":"hunter2"}`)},
-	})
+	}))
 	w.CloseCode, w.CloseReason = 1000, "bye"
 	w.Received, w.ReceivedBytes = 50, 9000 // most of them are not kept
 	return store.Session{

@@ -12,6 +12,7 @@ import (
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
 	"github.com/Prateeks16/trafficmcp/internal/body"
+	"github.com/Prateeks16/trafficmcp/internal/network"
 	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
@@ -154,12 +155,17 @@ func (r *ruled) delay(ctx context.Context, rule *rules.Active) {
 func (c *capture) answer(f *proxy.Flow, r *ruled, made rules.Answer) {
 	// Take the whole body. The user wants to see what the program has sent, and
 	// some programs do not read an answer before they have sent everything.
-	upload := &bodyRecorder{source: f.Request.Raw().Body, kept: c.store.Record()}
+	source := io.Reader(f.Request.Raw().Body)
+	if c.isSlow(f) {
+		source = c.slowdownOf(f).reader(f.Request.Raw().Context(), network.Up, source)
+	}
+	upload := &bodyRecorder{source: source, kept: c.store.Record()}
 	_, err := io.Copy(io.Discard, upload)
 	c.uploads.Store(f.Id, upload)
 
 	r.answer = made.Kind
 	f.Response = &proxy.Response{StatusCode: made.Status, Header: made.Header, Body: made.Body}
+	c.slowBody(f, made.Body)
 
 	s := c.newSession(f)
 	if err == nil {

@@ -21,6 +21,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/Prateeks16/trafficmcp/internal/hosts"
+	"github.com/Prateeks16/trafficmcp/internal/network"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -259,6 +260,13 @@ func (ws *webSockets) relay(up upgrade) {
 		RequestHeader: up.request.Header.Clone(), Decrypted: up.secure, Connection: up.connection,
 		Sender: ws.programs.at(up.client.RemoteAddr().String()),
 	}
+	slow := &slowdown{network: ws.tunnels.network, host: up.request.Host}
+	err := slow.delay(context.Background())
+	slow.describe(&s)
+	if err != nil {
+		ws.fail(up.client, s, err)
+		return
+	}
 	server, err := up.dial()
 	if err != nil {
 		ws.fail(up.client, s, err)
@@ -300,7 +308,7 @@ func (ws *webSockets) relay(up upgrade) {
 		ws.store.EndWebSocket(id, closeBroken, "")
 		return
 	}
-	ws.passMessages(id, up, server, fromServer)
+	ws.passMessages(id, up, server, fromServer, slow)
 }
 
 // watchClient calls stop if the client hangs up. Until the server has answered,
@@ -388,8 +396,13 @@ func (ws *webSockets) refuse(client net.Conn, s store.Session, response *http.Re
 }
 
 // passMessages copies both directions until the connection ends.
-func (ws *webSockets) passMessages(id uint64, up upgrade, server net.Conn, fromServer *bufio.Reader) {
-	ending := &goodbye{code: closeBroken, end: func(code int, reason string) { ws.store.EndWebSocket(id, code, reason) }}
+func (ws *webSockets) passMessages(id uint64, up upgrade, server net.Conn, fromServer *bufio.Reader, slow *slowdown) {
+	ending := &goodbye{code: closeBroken, end: func(code int, reason string) {
+		var s store.Session
+		slow.describe(&s)
+		ws.store.SlowWebSocket(id, s.Slowed)
+		ws.store.EndWebSocket(id, code, reason)
+	}}
 	defer ending.finish()
 	reader := func(fromClient bool) *messageReader {
 		return &messageReader{
@@ -403,15 +416,16 @@ func (ws *webSockets) passMessages(id uint64, up upgrade, server net.Conn, fromS
 		}
 	}
 
+	ctx := context.Background() // as in tunnels.relay
 	uploaded := make(chan struct{})
 	go func() {
 		defer close(uploaded)
-		copyMessages(server, up.fromClient, reader(true))
+		copyMessages(server, slow.reader(ctx, network.Up, up.fromClient), reader(true))
 		closeWrite(server)
 		// A server that does not hang up now would keep us here for ever.
 		server.SetReadDeadline(time.Now().Add(goodbyeLimit))
 	}()
-	copyMessages(up.client, fromServer, reader(false))
+	copyMessages(up.client, slow.reader(ctx, network.Down, fromServer), reader(false))
 	up.client.Close() // also ends the upload, if the server hung up first
 	server.Close()
 	<-uploaded

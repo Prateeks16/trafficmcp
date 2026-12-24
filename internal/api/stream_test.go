@@ -41,6 +41,8 @@ func events(rec *httptest.ResponseRecorder) string {
 			out = append(out, "hello")
 		case id == "event: rules":
 			out = append(out, "rules")
+		case id == "event: network" && strings.Contains(data, `"preset":""`):
+			// it is off, which is said once at the start
 		case event == "event: paused\ndata: []":
 			// nothing waits, which is said once at the start
 		case id == ": ping":

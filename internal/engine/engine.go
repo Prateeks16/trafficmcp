@@ -20,6 +20,7 @@ import (
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
 	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
+	"github.com/Prateeks16/trafficmcp/internal/network"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
@@ -44,6 +45,10 @@ type Options struct {
 	// Breakpoints is where exchanges wait that a rule pauses. While it is closed,
 	// or missing, none of them does.
 	Breakpoints *breakpoints.List
+
+	// Network is the simulated one that all exchanges go through. Without it, they
+	// are as fast as they can be.
+	Network *network.Network
 
 	// InsecureUpstream turns off certificate checks for the servers the proxy
 	// connects to. It exists for tests that run their own HTTPS server.
@@ -102,9 +107,12 @@ func New(opts Options) (*Engine, error) {
 	if opts.Breakpoints == nil {
 		opts.Breakpoints = breakpoints.NewList()
 	}
+	if opts.Network == nil {
+		opts.Network = network.New()
+	}
 	tunnels := newTunnels(opts.Store, opts.Passthrough)
 	tunnels.open, tunnels.upstream, tunnels.rules = open, up, opts.Rules
-	tunnels.noAuto = opts.NoAutoPassthrough
+	tunnels.noAuto, tunnels.network = opts.NoAutoPassthrough, opts.Network
 	programs := new(programs)
 	tunnels.programs = programs
 	webSockets := &webSockets{store: opts.Store, programs: programs, upstream: up, tunnels: tunnels, open: open, insecure: opts.InsecureUpstream}
@@ -135,7 +143,7 @@ func New(opts Options) (*Engine, error) {
 	p.AddAddon(tunnels)
 	p.AddAddon(webSockets)
 	replays := new(sync.Map)
-	p.AddAddon(&capture{store: opts.Store, upstream: up, open: open, rules: opts.Rules, inTunnels: inTunnels.Handler, replays: replays, tunnelTo: webSockets.tunnelTo, programs: programs, breakpoints: opts.Breakpoints})
+	p.AddAddon(&capture{store: opts.Store, upstream: up, open: open, rules: opts.Rules, inTunnels: inTunnels.Handler, replays: replays, tunnelTo: webSockets.tunnelTo, programs: programs, breakpoints: opts.Breakpoints, network: opts.Network})
 	return &Engine{
 		proxy: p, tunnels: tunnels, webSockets: webSockets, upstream: up, open: open,
 		ca: opts.CA, serving: make(chan struct{}), replays: replays, guard: guard,

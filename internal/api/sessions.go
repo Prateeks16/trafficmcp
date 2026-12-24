@@ -29,10 +29,12 @@ type ui struct {
 	rules  *rulesAPI
 	paused *breakpoints.List
 	models *modelapi.Reader
+
+	network *networkAPI
 }
 
-func newUI(st *store.Store, rules *rulesAPI, paused *breakpoints.List, models *modelapi.Reader) *ui {
-	return &ui{store: st, run: rand.Text(), rules: rules, paused: paused, models: models}
+func newUI(st *store.Store, rules *rulesAPI, paused *breakpoints.List, models *modelapi.Reader, network *networkAPI) *ui {
+	return &ui{store: st, run: rand.Text(), rules: rules, paused: paused, models: models, network: network}
 }
 
 func (u *ui) register(mux *http.ServeMux) {
@@ -42,6 +44,7 @@ func (u *ui) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/sessions/{id}/row", u.serveRow)
 	mux.HandleFunc("GET /api/sessions/{id}/curl", u.serveCurl)
 	mux.HandleFunc("GET /api/sessions/{id}/messages", u.serveMessages)
+	mux.HandleFunc("GET /api/compare", u.serveCompare)
 	mux.HandleFunc("GET /api/stream", u.serveStream)
 	mux.HandleFunc("GET /api/calls", u.serveCalls)
 }

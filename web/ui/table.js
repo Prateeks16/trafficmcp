@@ -11,12 +11,14 @@ const margin = 10; // extra rows above and below, so that fast scrolling shows n
 
 export class Table {
   // scroller is the element with the scroll bar, and box the one for the rows.
-  // onView hears which rows are in view, after each render.
-  constructor(scroller, box, onSelect, onView = () => {}) {
+  // onView hears which rows are in view, after each render. onPair gets the selected
+  // row and another one that was clicked with Ctrl.
+  constructor(scroller, box, onSelect, onView, onPair) {
     this.scroller = scroller;
     this.box = box;
     this.onSelect = onSelect;
     this.onView = onView;
+    this.onPair = onPair;
     this.rows = []; // all rows, oldest first
     this.elements = new Map(); // the rows that are in the page now, by ID
     this.selectedID = null;
@@ -34,7 +36,10 @@ export class Table {
     box.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       const clicked = event.target.closest('.row');
-      if (clicked) this.select(Number(clicked.dataset.id));
+      if (!clicked) return;
+      const id = Number(clicked.dataset.id);
+      if ((event.ctrlKey || event.metaKey) && this.selectedID !== null) this.onPair(this.selectedID, id);
+      else this.select(id);
     });
   }
 

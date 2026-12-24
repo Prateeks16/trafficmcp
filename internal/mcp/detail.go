@@ -23,11 +23,19 @@ const (
 	maxBodyLimit     = 65536
 )
 
+type requestArgs struct {
+	ID          uint64 `json:"id" jsonschema:"the number at the start of a line in a list"`
+	CompareWith uint64 `json:"compare_with,omitempty" jsonschema:"the ID of another request: returns only what differs between the two"`
+}
+
 type idArgs struct {
 	ID uint64 `json:"id" jsonschema:"the number at the start of a line in a list"`
 }
 
-func (t *tools) getRequest(_ context.Context, args idArgs) (string, error) {
+func (t *tools) getRequest(_ context.Context, args requestArgs) (string, error) {
+	if args.CompareWith != 0 {
+		return t.compare(args.ID, args.CompareWith)
+	}
 	s, err := t.find(args.ID)
 	if err != nil {
 		return "", err
@@ -48,15 +56,17 @@ func (t *tools) find(id uint64) (store.Session, error) {
 func (t *tools) detail(s store.Session) string {
 	var out strings.Builder
 	if s.Imported {
-		out.WriteString("Imported from HAR.\n")
+		out.WriteString("Imported from a HAR or SAZ file.\n")
 	}
 	if s.TunnelReason != "" {
 		fmt.Fprintf(&out, "Tunnel %d (%s), took %s, up %s, down %s.\n", s.ID, s.TunnelReason, s.Duration.Round(time.Millisecond), summary.Size(s.RequestSize), summary.Size(s.ResponseSize))
+		out.WriteString(describeSlowdown(s))
 		out.WriteString(captured(s.URL + "\n" + s.Error))
 		return out.String()
 	}
 	fmt.Fprintf(&out, "Request %d: %s\n", s.ID, outcome(s))
 	out.WriteString(describeRules(s))
+	out.WriteString(describeSlowdown(s))
 	if s.WebSocket != nil {
 		fmt.Fprintln(&out, describeWebSocket(s.WebSocket))
 	}
@@ -73,6 +83,13 @@ func (t *tools) detail(s store.Session) string {
 	}
 	if s.Error != "" {
 		head = append(head, "Error: "+s.Error)
+	}
+	if s.Slowed != nil {
+		head = append(head, "Simulated network: "+t.mask(s).Text(s.Slowed.Network))
+	}
+	if s.Comment != "" {
+		start, _ := slice(t.mask(s).Text(s.Comment), 0, 1000)
+		head = append(head, "Comment in the imported file: "+start)
 	}
 	for _, use := range s.Rules { // a name can come from a captured URL
 		head = append(head, strings.TrimSuffix("Rule: "+t.mask(s).Text(use.Name)+" - "+t.mask(s).Text(use.Note), " - "))
@@ -128,6 +145,18 @@ func describeRules(s store.Session) string {
 		text += "This is a replay, and not from the program itself.\n"
 	}
 	return text
+}
+
+// describeSlowdown keeps an agent from looking for the reason at the server. It does
+// not say the name of the network, which an imported file could have made up.
+func describeSlowdown(s store.Session) string {
+	switch {
+	case s.Slowed == nil:
+		return ""
+	case s.Status == 0 && s.Error != "":
+		return "The user simulates a bad network with trafficmcp, and this request went over it. So the reason of the failure may not be the server.\n"
+	}
+	return fmt.Sprintf("The user simulates a slow network with trafficmcp. It added about %s to the time of this request, so do not blame the server for that.\n", s.Slowed.Added.Round(time.Millisecond))
 }
 
 func describeBreakpoint(at *store.Breakpoint) string {

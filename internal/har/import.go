@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -142,47 +144,67 @@ func decodeEntry(raw json.RawMessage) (store.Session, error) {
 	return newSession(e)
 }
 
-// maxProcessName is far above any real name, in bytes.
-const maxProcessName = 300
+// Restore writes the extras into a session, except for the totals of a WebSocket
+// connection. They come from a file, so it takes only what makes sense.
+func (x Extras) Restore(s *store.Session) {
+	s.Error, s.Rules = x.Error, x.Rules
+	s.AskedURL, s.Server = x.AskedURL, x.Server
+	switch x.TunnelReason {
+	case "":
+	case "listed", "auto":
+		s.TunnelReason = x.TunnelReason
+	default: // agents read this one as our own words
+		s.TunnelReason = "imported"
+	}
+	switch x.Answer {
+	case "mock", "file", "block", "manual":
+		s.Answer = x.Answer
+	}
+	if x.Paused {
+		s.Breakpoint = new(store.Breakpoint)
+		switch x.Edited {
+		case "request", "response", "both":
+			s.Breakpoint.Edited = x.Edited
+		}
+	}
+	if x.Replay || x.Sent {
+		s.Replay = &store.Replay{ByUser: x.Sent} // the IDs in the file mean nothing here
+	}
+	if x.Slowed != nil && len(x.Slowed.Network) <= maxNetworkName {
+		s.Slowed = &store.Slowdown{Network: x.Slowed.Network, Added: duration(x.Slowed.AddedMS)}
+	}
+	if x.Process != "" && len(x.Process) <= MaxProcessName {
+		s.Sender = store.KnownSender(store.Process{Name: x.Process})
+	}
+}
+
+// MaxProcessName is far above any real name, in bytes.
+const MaxProcessName = 300
+
+// maxNetworkName is enough for a name with its numbers, in bytes.
+const maxNetworkName = 200
 
 func newSession(e Entry) (store.Session, error) {
 	req, res := e.Request, e.Response
-	address, err := url.Parse(req.URL)
-	if err != nil || address.Scheme == "" {
-		return store.Session{}, errors.New("invalid request URL")
+	address, err := CheckURL(req.URL)
+	if err != nil {
+		return store.Session{}, err
 	}
-	switch address.Scheme {
-	case "http", "https", "ws", "wss":
-	default:
-		return store.Session{}, fmt.Errorf("unsupported URL scheme %q", address.Scheme)
-	}
-	if address.Hostname() == "" || req.Method == "" {
-		return store.Session{}, errors.New("request must have a host and a method")
+	if req.Method == "" {
+		return store.Session{}, errors.New("request must have a method")
 	}
 	s := store.Session{
 		Imported: true, Start: e.Started, Duration: duration(e.Time), Receive: duration(e.Timings.Receive),
-		Method: req.Method, URL: req.URL, Proto: req.HTTPVersion, Status: res.Status, Error: cmp.Or(res.Error, e.Error),
+		Method: req.Method, URL: req.URL, Proto: protocol(req.HTTPVersion), Status: res.Status,
 		RequestHeader: headerMap(req.Headers), ResponseHeader: headerMap(res.Headers),
-		ResponseSize: res.BodySize, RequestSize: req.BodySize, ServerIP: e.ServerIP, Connection: e.Connection,
-		TunnelReason: e.TunnelReason, Rules: e.Rules, AskedURL: e.AskedURL, Server: e.Server,
+		ResponseSize: res.BodySize, RequestSize: req.BodySize, ServerIP: Address(e.ServerIP), Connection: e.Connection,
+		Comment: e.Comment,
 	}
-	switch e.Answer {
-	case "mock", "file", "block", "manual":
-		s.Answer = e.Answer
-	}
-	if e.Paused {
-		s.Breakpoint = &store.Breakpoint{Waited: duration(e.Timings.Blocked)}
+	e.Extras.Restore(&s)
+	s.Error = cmp.Or(res.Error, e.Error)
+	if s.Breakpoint != nil {
+		s.Breakpoint.Waited = duration(e.Timings.Blocked)
 		s.Duration = max(0, s.Duration-s.Breakpoint.Waited)
-		switch e.Edited {
-		case "request", "response", "both":
-			s.Breakpoint.Edited = e.Edited
-		}
-	}
-	if e.Replay || e.Sent {
-		s.Replay = &store.Replay{ByUser: e.Sent} // the IDs in the file mean nothing here
-	}
-	if e.Process != "" && len(e.Process) <= maxProcessName {
-		s.Sender = store.KnownSender(store.Process{Name: e.Process})
 	}
 	if req.Method == http.MethodConnect {
 		s.URL = address.Host
@@ -225,6 +247,43 @@ func newSession(e Entry) (store.Session, error) {
 		s.ResponseSize = int64(len(s.ResponseBody))
 	}
 	return s, nil
+}
+
+// Address returns an IP address from a file, or "" if it is none. Chrome writes those of
+// IPv6 in brackets.
+func Address(text string) string {
+	if ip := net.ParseIP(strings.Trim(text, "[]")); ip != nil {
+		return ip.String()
+	}
+	return ""
+}
+
+// protocolPattern has room for names such as "h3-Q050" and "http/2+quic/46", and keeps
+// free text out of the lists that show the protocol.
+var protocolPattern = regexp.MustCompile(`^[A-Za-z0-9./+_-]{1,20}$`)
+
+func protocol(text string) string {
+	if protocolPattern.MatchString(text) {
+		return text
+	}
+	return ""
+}
+
+// CheckURL reads the URL of an imported request.
+func CheckURL(raw string) (*url.URL, error) {
+	address, err := url.Parse(raw)
+	if err != nil || address.Scheme == "" {
+		return nil, errors.New("invalid request URL")
+	}
+	switch address.Scheme {
+	case "http", "https", "ws", "wss":
+	default:
+		return nil, fmt.Errorf("unsupported URL scheme %q", address.Scheme)
+	}
+	if address.Hostname() == "" {
+		return nil, errors.New("request must have a host")
+	}
+	return address, nil
 }
 
 func duration(ms float64) time.Duration {

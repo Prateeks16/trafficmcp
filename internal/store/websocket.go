@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"iter"
 	"slices"
 	"time"
 )
@@ -86,7 +87,7 @@ func (w *WebSocket) memory() int64 {
 	if w == nil {
 		return 0
 	}
-	return w.kept + w.dropped + messageOverhead*int64(len(w.Messages))
+	return w.kept + w.dropped + messageOverhead*int64(len(w.Messages)) + int64(len(w.CloseReason))
 }
 
 // AddMessage adds a message to the WebSocket connection of a session. It does
@@ -108,6 +109,12 @@ func (st *Store) EndWebSocket(id uint64, code int, reason string) {
 	})
 }
 
+// SlowWebSocket records what the simulated network did to a WebSocket connection
+// since it was stored.
+func (st *Store) SlowWebSocket(id uint64, slowed *Slowdown) {
+	st.update(id, func(s *Session) { s.Slowed = slowed })
+}
+
 // update changes a WebSocket session that is in the store already.
 func (st *Store) update(id uint64, change func(*Session)) {
 	st.mu.Lock()
@@ -127,9 +134,9 @@ func (st *Store) update(id uint64, change func(*Session)) {
 
 // NewWebSocket returns a closed connection with these messages, within the
 // limits. It is for imports.
-func NewWebSocket(messages []Message) *WebSocket {
+func NewWebSocket(messages iter.Seq[Message]) *WebSocket {
 	w := new(WebSocket)
-	for _, m := range messages {
+	for m := range messages {
 		w = w.add(m)
 	}
 	return w

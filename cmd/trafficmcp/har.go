@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -14,39 +15,48 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Prateeks16/trafficmcp/internal/archive"
 	"github.com/Prateeks16/trafficmcp/internal/har"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
 )
 
-func harCommand(ctx context.Context, args []string) error {
+// sazPasswordVariable has the password for a SAZ to import. It is no flag, because other
+// users of the computer may see the command line.
+const sazPasswordVariable = "TRAFFICMCP_SAZ_PASSWORD"
+
+// archiveCommand is "trafficmcp har" and "trafficmcp saz". The name of a file can
+// also ask for the other format, so "trafficmcp har import traffic.saz" works.
+func archiveCommand(ctx context.Context, format archive.Format, args []string) error {
+	name := strings.ToLower(format.Name)
 	if len(args) == 0 {
-		return errors.New("use trafficmcp har export or trafficmcp har import")
+		return fmt.Errorf("use trafficmcp %[1]s export or trafficmcp %[1]s import", name)
 	}
 	switch args[0] {
 	case "export":
-		return exportHAR(ctx, args[1:])
+		return exportArchive(ctx, format, args[1:])
 	case "import":
-		return importHAR(ctx, args[1:])
+		return importArchive(ctx, format, args[1:])
 	default:
-		return fmt.Errorf("unknown HAR command %q", args[0])
+		return fmt.Errorf("unknown %s command %q", format.Name, args[0])
 	}
 }
 
-func exportHAR(ctx context.Context, args []string) error {
-	flags := flag.NewFlagSet("har export", flag.ExitOnError)
-	path := flags.String("o", "", "write the HAR to this `file` (default stdout)")
+func exportArchive(ctx context.Context, format archive.Format, args []string) error {
+	flags := flag.NewFlagSet(strings.ToLower(format.Name)+" export", flag.ExitOnError)
+	path := flags.String("o", "", "write the "+format.Name+" to this `file` (default stdout)")
 	api := flags.String("api", defaultAPI, "`address` of the API")
 	unmask := flags.Bool("unmask", false, "export raw values, including secrets")
 	flags.Parse(args)
+	format = archive.ForFile(*path, format)
 	f := strings.Join(flags.Args(), " ")
 	query := url.Values{"filter": {f}}
 	if *unmask {
 		query.Set("unmask", "1")
-		fmt.Fprintln(os.Stderr, "HAR export is unmasked and may include secrets.")
+		fmt.Fprintf(os.Stderr, "%s export is unmasked and may include secrets.\n", format.Name)
 	} else {
-		fmt.Fprintln(os.Stderr, "HAR export masks secrets using the running proxy's settings.")
+		fmt.Fprintf(os.Stderr, "%s export masks secrets using the running proxy's settings.\n", format.Name)
 	}
-	response, err := requestHAR(ctx, *api, http.MethodGet, query, nil)
+	response, err := requestArchive(ctx, *api, http.MethodGet, format, query, nil)
 	if err != nil {
 		return err
 	}
@@ -55,18 +65,18 @@ func exportHAR(ctx context.Context, args []string) error {
 		_, err := io.Copy(os.Stdout, response.Body)
 		return err
 	}
-	return saveHAR(*path, func(file io.Writer) error {
+	return saveArchive(*path, func(file io.Writer) error {
 		_, err := io.Copy(file, response.Body)
 		return err
 	})
 }
 
-// saveHAR writes to another file first and renames it at the end, so that a
-// problem halfway never leaves half a HAR behind. If only the new name does not
-// work, such as on Windows while another program has that file open, the HAR
+// saveArchive writes to another file first and renames it at the end, so that a
+// problem halfway never leaves half a file behind. If only the new name does not
+// work, such as on Windows while another program has that file open, the new one
 // stays where it is, and the error says where.
-func saveHAR(path string, write func(io.Writer) error) error {
-	file, err := os.CreateTemp(filepath.Dir(path), ".trafficmcp-*.har")
+func saveArchive(path string, write func(io.Writer) error) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".trafficmcp-*"+filepath.Ext(path))
 	if err != nil {
 		return err
 	}
@@ -80,19 +90,19 @@ func saveHAR(path string, write func(io.Writer) error) error {
 	return nil
 }
 
-func importHAR(ctx context.Context, args []string) error {
-	flags := flag.NewFlagSet("har import", flag.ExitOnError)
+func importArchive(ctx context.Context, format archive.Format, args []string) error {
+	flags := flag.NewFlagSet(strings.ToLower(format.Name)+" import", flag.ExitOnError)
 	api := flags.String("api", defaultAPI, "`address` of the API")
 	flags.Parse(args)
 	if flags.NArg() != 1 {
-		return errors.New("use trafficmcp har import [-api address] file")
+		return fmt.Errorf("use trafficmcp %s import [-api address] file", strings.ToLower(format.Name))
 	}
 	file, err := os.Open(flags.Arg(0))
 	if err != nil {
 		return err
 	}
 	defer file.Close()
-	response, err := requestHAR(ctx, *api, http.MethodPost, nil, file)
+	response, err := requestArchive(ctx, *api, http.MethodPost, archive.ForFile(flags.Arg(0), format), nil, file)
 	if err != nil {
 		return err
 	}
@@ -105,17 +115,20 @@ func importHAR(ctx context.Context, args []string) error {
 	return nil
 }
 
-func requestHAR(ctx context.Context, address, method string, query url.Values, in io.Reader) (*http.Response, error) {
+func requestArchive(ctx context.Context, address, method string, format archive.Format, query url.Values, in io.Reader) (*http.Response, error) {
 	if !loopback.IsLoopback(address) {
 		return nil, errors.New("-api must be localhost or a loopback address")
 	}
-	endpoint := url.URL{Scheme: "http", Host: address, Path: "/api/har", RawQuery: query.Encode()}
+	endpoint := url.URL{Scheme: "http", Host: address, Path: format.Path(), RawQuery: query.Encode()}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), in)
 	if err != nil {
 		return nil, err
 	}
 	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", format.MediaType)
+		if password := os.Getenv(sazPasswordVariable); password != "" {
+			req.Header.Set(archive.PasswordHeader, base64.StdEncoding.EncodeToString([]byte(password)))
+		}
 	}
 	transport := &http.Transport{ResponseHeaderTimeout: 2 * time.Minute, DisableKeepAlives: true}
 	client := &http.Client{
@@ -124,12 +137,16 @@ func requestHAR(ctx context.Context, address, method string, query url.Values, i
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("could not reach the HAR API at %s. Run trafficmcp start first: %w", address, err)
+		return nil, fmt.Errorf("could not reach the API at %s. Run trafficmcp start first: %w", address, err)
 	}
-	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
+	wanted := archive.HAR.MediaType // of the result of an import too
+	if method == http.MethodGet {
+		wanted = format.MediaType
+	}
+	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), wanted) {
 		defer res.Body.Close()
 		message, _ := io.ReadAll(io.LimitReader(res.Body, 1024))
-		return nil, fmt.Errorf("the HAR API answered %s: %s", res.Status, strings.TrimSpace(string(message)))
+		return nil, fmt.Errorf("the API answered %s: %s", res.Status, strings.TrimSpace(string(message)))
 	}
 	return res, nil
 }

@@ -47,6 +47,11 @@ export async function loadDetail(id, signal) {
   return (await get(`/api/sessions/${id}`, signal)).json();
 }
 
+// loadComparison gets what two requests have in common and what not.
+export async function loadComparison(a, b) {
+  return (await get(`/api/compare?a=${a}&b=${b}`)).json();
+}
+
 // loadCalls gets the tokens and the cost of calls to language models.
 export async function loadCalls(ids) {
   return (await get(`/api/calls?ids=${ids.join(',')}`)).json();
@@ -65,9 +70,10 @@ export function rawBodyAddress(id, part) {
   return `/api/sessions/${id}/body/${part}?raw=1`;
 }
 
-export async function exportHAR(filter) {
+// exportFile saves the requests as a file. The format is har or saz.
+export async function exportFile(format, filter) {
   const query = new URLSearchParams({ filter });
-  await save(await get(`/api/har?${query}`), 'trafficmcp.har');
+  await save(await get(`/api/${format}?${query}`), `trafficmcp.${format}`);
 }
 
 // save lets the browser store an answer as a file.
@@ -79,11 +85,16 @@ async function save(response, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-export async function importHAR(file) {
-  const response = await checked(await fetch('/api/har', {
-    method: 'POST', body: file, headers: { 'Content-Type': 'application/json' },
+export async function importFile(file) {
+  const response = await checked(await fetch(`/api/${formatOf(file.name)}`, {
+    method: 'POST', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' },
   }));
   return response.json();
+}
+
+// formatOf goes by the name of a file. A HAR can also be called export.json.
+export function formatOf(name) {
+  return /\.saz$/i.test(name) ? 'saz' : 'har';
 }
 
 // loadDraft gets a captured request for the composer, and sendRequest sends one.
@@ -162,6 +173,11 @@ export async function exportRules() {
   await save(await get('/api/rules/export'), 'trafficmcp-rules.json');
 }
 
+// saveNetwork changes the simulated network, and returns what counts now.
+export async function saveNetwork(settings) {
+  return write('PUT', '/api/network', settings);
+}
+
 async function write(method, address, content, signal) {
   const body = content instanceof Blob ? content : JSON.stringify(content);
   const response = await checked(await fetch(address, { method, body, signal, headers: { 'Content-Type': 'application/json' } }));
@@ -169,15 +185,17 @@ async function write(method, address, content, signal) {
 }
 
 // openStream calls onRow for every new session after lastID. It calls onRules when
-// the rules have changed, and onPaused when something stops at a breakpoint or
-// goes on, and both once at the start. An EventSource
-// connects again by itself, and the server then goes on where it stopped.
-export function openStream({ filter, lastID, onHello, onRow, onRules, onPaused, onLost }) {
+// the rules have changed, onNetwork when the simulated network has, and onPaused
+// when something stops at a breakpoint or goes on, and all of them once at the
+// start. An EventSource connects again by itself, and the server then goes on where
+// it stopped.
+export function openStream({ filter, lastID, onHello, onRow, onRules, onNetwork, onPaused, onLost }) {
   const query = new URLSearchParams({ filter, since: lastID });
   const stream = new EventSource(`/api/stream?${query}`);
   stream.addEventListener('hello', (event) => onHello(JSON.parse(event.data).run));
   stream.addEventListener('message', (event) => onRow(JSON.parse(event.data)));
   stream.addEventListener('rules', (event) => onRules(JSON.parse(event.data)));
+  stream.addEventListener('network', (event) => onNetwork(JSON.parse(event.data)));
   stream.addEventListener('paused', (event) => onPaused(JSON.parse(event.data)));
   // After some errors, the browser gives up instead of trying again.
   stream.addEventListener('error', () => onLost(stream.readyState === EventSource.CLOSED));

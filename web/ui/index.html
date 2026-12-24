@@ -32,17 +32,23 @@
 
     <div class="topbar-end">
       <output id="connection"></output>
-      <nav class="actions" aria-label="HAR files">
-        <button id="import-har" class="button" type="button" title="Add the requests of a HAR file">Import HAR</button>
-        <button id="export-har" class="button" type="button" title="Save the requests that match the filter, with secrets masked">Export HAR</button>
+      <nav class="actions" aria-label="Files">
+        <button id="import-file" class="button" type="button" title="Add the requests of a HAR or SAZ file">Import</button>
+        <button id="export-file" class="button" type="button" popovertarget="export-menu" title="Save the requests that match the filter, with secrets masked">Export</button>
       </nav>
     </div>
-    <input id="har-file" type="file" accept=".har,application/json" hidden>
+    <!-- A popover closes by itself on Esc and on a click elsewhere. -->
+    <div id="export-menu" class="menu" popover aria-label="Export as">
+      <button id="export-har" type="button">HAR <span>for browsers and most tools</span></button>
+      <button id="export-saz" type="button">SAZ <span>for Fiddler</span></button>
+    </div>
+    <input id="archive-file" type="file" accept=".har,.saz,application/json" hidden>
   </header>
 
   <!-- Whoever looks at the traffic must know when it is not what the servers sent. -->
   <div id="notice" class="notice" hidden>
     <p id="rules-notice"><strong id="rules-count"></strong> <button id="show-rules" class="link" type="button">Show rules</button></p>
+    <p id="network-notice" hidden><strong role="status"></strong> <button class="link" type="button" title="Make the network as fast as it is">Turn off</button></p>
     <p id="paused-notice"><strong id="paused-count" role="status"></strong> <button id="show-paused" class="link" type="button">Show</button> <button id="continue-all" class="link" type="button" title="Let everything go on unchanged">Continue all</button></p>
     <p id="agents-notice" title="trafficmcp runs with -allow-changes. Start it without that flag to end this.">Agents can make rules and send requests again</p>
   </div>
@@ -192,6 +198,34 @@
               <input id="rules-file" type="file" accept=".json,application/json" hidden>
             </header>
             <div class="rules-scroll">
+              <form id="network" class="network" novalidate aria-label="Simulated network">
+                <div class="field-row">
+                  <div class="field short">
+                    <label for="network-preset">Network</label>
+                    <select id="network-preset" name="preset"></select>
+                  </div>
+                  <div class="field">
+                    <label for="network-hosts">For the hosts</label>
+                    <input id="network-hosts" name="hosts" type="text" class="code" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="all, or a.test, *.example.com">
+                  </div>
+                  <button class="button" type="submit">Apply</button>
+                </div>
+                <div id="network-numbers" class="field-row" hidden>
+                  <div class="field">
+                    <label for="network-delay">Delay, ms</label>
+                    <input id="network-delay" name="delay_ms" type="text" class="code" inputmode="numeric" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="network-down">Down, kbit/s</label>
+                    <input id="network-down" name="down_kbps" type="text" class="code" inputmode="numeric" autocomplete="off" title="0 means no limit">
+                  </div>
+                  <div class="field">
+                    <label for="network-up">Up, kbit/s</label>
+                    <input id="network-up" name="up_kbps" type="text" class="code" inputmode="numeric" autocomplete="off" title="0 means no limit">
+                  </div>
+                </div>
+                <p id="network-problem" class="field-problem" role="alert" hidden></p>
+              </form>
               <div id="rules-empty" class="empty">
                 <h2>No rules</h2>
                 <p>A rule changes the requests that match it: it can answer them itself, send them to another server, block, delay or change them, or pause them until you have looked at them. To start from a real answer, select a request in the Log and press Mock this.</p>
@@ -394,6 +428,7 @@
           <section id="response-side" class="half" aria-label="Response">
             <header class="half-head">
               <p id="badges" class="badges"></p>
+              <button id="compare-this" class="button" type="button" title="Pick this request and another one to see what differs (C)">Compare</button>
               <button id="close-detail" class="icon-button" type="button" aria-label="Close the details" title="Close the details">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
               </button>
@@ -407,6 +442,16 @@
             </div>
             <div class="panel" role="tabpanel" tabindex="0" aria-label="Response"></div>
           </section>
+        </section>
+        <section id="compare" class="compare" aria-labelledby="compare-title" hidden>
+          <header class="half-head compare-bar">
+            <h2 id="compare-title"></h2>
+            <button id="compare-same" class="button" type="button" aria-pressed="false" title="Also show what is the same in both">Show all</button>
+            <button id="close-compare" class="icon-button" type="button" aria-label="Close the comparison" title="Close the comparison (Esc)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+          </header>
+          <div id="compare-content" class="compare-content" tabindex="0" role="region" aria-label="Differences"></div>
         </section>
         <section id="composer" class="composer" aria-labelledby="composer-title" hidden>
           <header class="half-head composer-head">
@@ -466,7 +511,7 @@
   </div>
 
   <footer class="statusbar" aria-hidden="true">
-    <p class="keys"><kbd>O</kbd> Overview <kbd>L</kbd> Log <kbd>U</kbd> Rules <kbd>N</kbd> New request <kbd>S</kbd> Sidebar <kbd>R</kbd> Refresh <kbd>/</kbd> Filter <kbd>Esc</kbd> Show all</p>
+    <p class="keys"><kbd>O</kbd> Overview <kbd>L</kbd> Log <kbd>U</kbd> Rules <kbd>N</kbd> New request <kbd>C</kbd> Compare <kbd>S</kbd> Sidebar <kbd>R</kbd> Refresh <kbd>/</kbd> Filter <kbd>Esc</kbd> Show all</p>
     <p id="span"></p>
   </footer>
 </body>

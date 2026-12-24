@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Prateeks16/trafficmcp/internal/archive"
 	"github.com/Prateeks16/trafficmcp/internal/engine"
 	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/har"
 	"github.com/Prateeks16/trafficmcp/internal/osint"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/store"
@@ -72,7 +72,7 @@ func parseRecord(args []string) (*recordOptions, error) {
 		fmt.Fprint(flags.Output(), "Usage: trafficmcp record [flags] -- command [args...]\n")
 		flags.PrintDefaults()
 	}
-	flags.StringVar(&o.har, "har", "trafficmcp.har", "save the requests to this `file`")
+	flags.StringVar(&o.har, "har", "trafficmcp.har", "save the requests to this `file`; if its name ends in .saz, in the format of Fiddler")
 	flags.BoolVar(&o.local, "local", false, "record requests to localhost too")
 	flags.BoolVar(&o.unmaskAll, "unmask-all", false, "save raw values, including passwords and tokens")
 	o.registerCapture(flags)
@@ -135,7 +135,7 @@ func (o *recordOptions) run(ctx context.Context, messages io.Writer) (int, error
 	return code, nil
 }
 
-// checkTarget finds out whether saveHAR could write this file.
+// checkTarget finds out whether saveArchive could write this file.
 func checkTarget(file string) error {
 	if info, err := os.Stat(file); err == nil && info.IsDir() {
 		return fmt.Errorf("%s is a folder, and not the name of a file", file)
@@ -242,8 +242,8 @@ func (o *recordOptions) save(sessions *store.Store, unfinished int64, messages i
 		mask = nil
 	}
 	recorded := sessions.Since(0)
-	err := saveHAR(o.har, func(file io.Writer) error {
-		_, err := har.ExportFiltered(recorded, file, filter.Filter{}, mask)
+	err := saveArchive(o.har, func(file io.Writer) error {
+		_, err := archive.ForFile(o.har, archive.HAR).Export(recorded, file, filter.Filter{}, mask)
 		return err
 	})
 	if err != nil {

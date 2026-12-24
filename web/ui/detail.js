@@ -367,6 +367,7 @@ export class Side {
 // that an agent sent it. Without that, a made-up answer would mislead everybody.
 export function notesOf(data) {
   const notes = [];
+  if (data.comment) notes.push(`Comment in the imported file: ${data.comment}`);
   if (data.sent) {
     notes.push(data.replay_of ? `You sent this request from here, starting from #${data.replay_of}.` : 'You sent this request from here.');
   }
@@ -375,6 +376,10 @@ export function notesOf(data) {
   }
   for (const { name, note } of data.rules ?? []) {
     notes.push(`Rule "${name}" took part${note ? `, but: ${note}` : ''}.`);
+  }
+  if (data.slowed) {
+    const { network, added_ms: added } = data.slowed;
+    notes.push(`It went over a simulated network: ${network}. ${added > 0 ? `That took about ${formatDuration(added)} of its time.` : ''}`.trim());
   }
   if (data.edited) {
     notes.push(`You edited the ${data.edited === 'both' ? 'request and the response' : data.edited} at a breakpoint. You see what was sent.`);
