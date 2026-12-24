@@ -58,7 +58,7 @@ func (t *tools) exportCurl(_ context.Context, args idArgs) (string, error) {
 // curlWords returns the command without the body, one option per word, and the
 // places where a secret has been masked.
 func (t *tools) curlWords(s store.Session) (words, masked []string) {
-	headers := t.headerLines(s.RequestHeader)
+	headers := headerLines(s.RequestHeader, t.mask(s))
 	words = curl.Words(curl.Request{Method: s.Method, URL: s.URL, Headers: headers, HasBody: s.RequestSize > 0})
 
 	if hasMask(s.URL) {

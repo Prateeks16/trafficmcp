@@ -1,6 +1,6 @@
 ---
 name: trafficmcp
-description: A flat graphite workbench; hosts on the left, requests above, one request beside its response below; strong colour only for what went wrong.
+description: A flat graphite workbench; hosts on the left, requests above, one request beside its response below, rules in a view of their own; strong colour only for what went wrong.
 colors:
   frame: "#f3f3f4"
   pane: "#ffffff"
@@ -69,7 +69,7 @@ components:
 
 ## Overview
 
-A workbench in the manner of desktop API clients: flat panes that fill the window and meet at thin lines. The sidebar is a map of the traffic, the bar above the content holds the filter, and the content is either the Overview or the Log. In the Log, the selected request sits beside its response, so both are read at once. trafficmcp records requests and does not send them, so nothing on the page looks like a composer.
+A workbench in the manner of desktop API clients: flat panes that fill the window and meet at thin lines. The sidebar is a map of the traffic, the bar above the content holds the filter, and the content is the Overview, the Log or the Rules. In the Log, the selected request sits beside its response, so both are read at once. The first two views only show traffic. Rules change it, so they have a view of their own, and every view says when any are on. A request can also be written or changed by hand, to send it or to let it go on from a breakpoint. That form takes the place of the details under the table, so the traffic stays in view.
 
 Fully offline: the fonts are part of the program, and there are no files or requests from other servers (enforced by `web/web_test.go`).
 
@@ -82,7 +82,7 @@ Fully offline: the fonts are part of the program, and there are no files or requ
 - **violet, teal, blue, plum, green**: muted. Methods (GET, POST, PUT and PATCH, DELETE) and JSON (teal keys, green strings, violet numbers) only.
 - **live**: the dot that says the capture is running.
 
-**The State Rule.** Orange and red mean that something went wrong, and nothing else uses them. That is why DELETE is plum, not red. A healthy request is plain text with a grey dot.
+**The State Rule.** Orange and red mean that something went wrong, and nothing else uses them. That is why DELETE is plum, not red. A healthy request is plain text with a grey dot. A rule is no error either: what it touched has a grey mark, and a mocked 503 is red because of its status.
 
 ## Typography
 
@@ -90,27 +90,36 @@ Geist for the interface, Geist Mono for data (hosts, paths, methods, headers, bo
 
 ## Layout
 
-- **Top bar**: sidebar button, name, the Overview/Log switch in the middle, the live state and the HAR buttons.
+- **Top bar**: sidebar button, name, the Overview/Log/Rules switch in the middle, the live state and the HAR buttons.
+- **Notice**: a grey line under the top bar, in every view and at every width. It is there only while rules are on (how many, with a link), while something waits at a breakpoint (how many, with Show and Continue all), or while agents can change traffic. The title of the page has the number that waits too.
 - **Sidebar** (17rem): Find, All requests, then hosts as folders. Local hosts come first and start open; the rest are alphabetical. The order never follows the traffic, so nothing moves under the mouse.
-- **Filter bar**: the scope label, the filter, and the count.
+- **Filter bar**: the scope label, the filter, and the count. In the Log, New request too.
 - **Overview**: one line (requests, failed, and a smaller last updated with Refresh beside it), then Problems beside Traffic and Hosts (one column under 1180px).
-- **Log**: the table above, request and response side by side below.
+- **Log**: the table above, request and response side by side below. Notes about rules and replays stand over both halves. The request form, for sending and for breakpoints, has the same place: address and headers on the left, the body on the right.
+- **Rules**: the list from top to bottom, as the rules apply, and the form for one of them beside it. The filter bar is not here, as it would do nothing.
 - **Status bar**: the keys, and which requests are in view.
-- Under 900px the sidebar lies over the page and starts closed. Under 640px request and response stack.
+- Under 900px the sidebar lies over the page and starts closed. The Rules view then shows the list or the form, not both. Under 640px request and response stack.
 
 ## Elevation & Depth
 
-Flat. Only what lies over the page has a shadow: the sidebar in a narrow window, the filter error and the HAR message.
+Flat. Only what lies over the page has a shadow: the sidebar in a narrow window, the filter error and the message at the bottom.
 
 ## Shapes
 
-5px controls, 4px badges and labels, a pill for the two switches. Panes have square corners.
+5px controls, 4px badges and labels, a pill for switches. Panes have square corners.
 
 ## Components
 
 - **Tree item.** Method, path, mark, count. The mark is a disc for server errors and failures and a ring for client errors, so it does not depend on colour alone.
 - **Scope label.** What was picked in the sidebar or the Overview, with a button to remove it. It never changes the text of the filter.
 - **Badges.** Status with its name, time, and size, above the response. Only the status is tinted, and only when it went wrong.
+- **Marks.** A word in a grey frame: `rule`, `mock`, `file`, `block`, `manual`, `edited`, `sent`, `replay` on a request, `agent` on a rule. Never tinted.
+- **Rule.** A switch, the name, what it matches in Geist Mono, what it does in quiet text, then the buttons to move and delete it. A click on the text opens the form.
+- **Form.** Labels over the fields, one column, only the fields of the chosen action. Save and Cancel stay in view at the top. A mistake is written in red under its field, and the focus goes there.
+- **Request form.** One for a new request, a captured one, and what waits at a breakpoint. The buttons are at the top, the main one last. A body that cannot be edited is one line that says why, with a link to write a text instead. While a request is under way, the fields are quiet and Cancel stops it.
+- **Waiting.** The word in the status column, with a ring in place of the dot, in the colour of text: nothing has gone wrong. The form says in how much time it goes on by itself. Edits stay when another row is selected, and so do both texts when the form changes between the request and an answer to it. If the wait ends before the user is done, the text stays in view, quiet and without the buttons that decide, and the title says what happened. For an edit that is out of view, a message offers to show it.
+- **Message.** At the bottom, over the page. Nothing asks "are you sure?": deleting a rule and closing a changed form offer Undo for 20 seconds, also with Ctrl+Z.
+- **Answer of #12.** A tab beside Query for a request that repeats another one: the old answer, next to the new one. It opens by itself after Send.
 - **Tabs.** Text with a 2px line under the open one, and the number of headers or query fields.
 - **JSON.** Line numbers in a gutter. A number is the line in the fully open text, so closing a part does not change the others.
 - **Messages.** The body tab of a WebSocket: number, Sent or Received, time and size in quiet text over each message, a line between them, newest at the bottom. Directions are words, without colour.
@@ -132,4 +141,5 @@ Small and only to explain: the switch slides, the triangle of a folder turns, th
 - Don't use orange or red for anything but errors.
 - Don't add cards, blur or shadows to panes.
 - Don't load fonts, images or scripts from another server.
+- Don't use `confirm()` or `alert()`; do it, and offer Undo.
 - Don't put text into the page as HTML: only `textContent` (enforced by a test).

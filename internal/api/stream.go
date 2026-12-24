@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -33,6 +34,10 @@ type streamRow struct {
 // back by itself, and says in the Last-Event-ID header where it stopped.
 //
 // The first event is called "hello" and names the run of the program, see ui.
+// One called "rules" comes next, and again after every change of the rules, with
+// the JSON of ruleStateJSON. "paused" is the list of GET /api/paused, also at the
+// start and after every change. The rows it is about have been sent before, but
+// what they say can have changed.
 func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 	f, err := filter.Parse(r.URL.Query().Get("filter"))
 	if err != nil {
@@ -56,7 +61,18 @@ func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 
 	// The context ends when the client closes the connection.
 	ctx, flusher := r.Context(), http.NewResponseController(w)
+	known := -1     // the version of the rules that the page knows
+	var told []byte // the last list of paused exchanges
 	for {
+		// Read this before the sessions: the page has to know a row that the list
+		// names. Whatever changes after this wakes us up again.
+		paused, pausedChanged := u.paused.All()
+		_, _, rulesChanged := u.rules.set.Changes()
+		if state := u.rules.state(); state.Version != known {
+			data, _ := json.Marshal(state) // cannot fail with plain fields
+			fmt.Fprintf(w, "event: rules\ndata: %s\n\n", data)
+			known = state.Version
+		}
 		last := u.store.LastID()
 		for _, s := range u.store.Since(since) {
 			data, err := json.Marshal(streamRow{rowJSON: newRow(s), Match: f.Match(s)})
@@ -68,11 +84,15 @@ func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 		}
 		// An exchange too big to retain can still advance the store cursor.
 		since = max(since, last)
+		if data, _ := json.Marshal(pausedRows(paused)); !bytes.Equal(data, told) {
+			fmt.Fprintf(w, "event: paused\ndata: %s\n\n", data)
+			told = data
+		}
 		// Without Flush, the server would collect a few kilobytes first.
 		if err := flusher.Flush(); err != nil {
 			return
 		}
-		if !u.waitForNew(ctx, since) {
+		if !u.waitForNew(ctx, since, rulesChanged, pausedChanged) {
 			if ctx.Err() != nil {
 				return
 			}
@@ -82,9 +102,19 @@ func (u *ui) serveStream(w http.ResponseWriter, r *http.Request) {
 }
 
 // waitForNew reports whether there is a session after since. It returns false
-// when the client has gone, or when it is time for a ping.
-func (u *ui) waitForNew(ctx context.Context, since uint64) bool {
+// when the client has gone, when the rules or the paused exchanges have changed,
+// or when it is time for a ping.
+func (u *ui) waitForNew(ctx context.Context, since uint64, rulesChanged, pausedChanged <-chan struct{}) bool {
 	ctx, cancel := context.WithTimeout(ctx, pingInterval)
 	defer cancel()
+	go func() {
+		select {
+		case <-rulesChanged:
+			cancel()
+		case <-pausedChanged:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	return u.store.Wait(ctx, since) == nil
 }

@@ -6,6 +6,10 @@
 
 - **Capture and decryption.** Record local HTTP and HTTPS requests and responses, with HTTPS decryption for clients that trust the per-installation CA. Read new captures through the `changes` command or the loopback API.
 - **MCP.** List, filter, search and inspect requests and bodies, wait for a matching request, or export curl commands and HAR files. Connect over stdio or loopback HTTP. The tools mask recognized secrets by default.
+- **Rules.** Mock a captured request in two clicks. Rules answer, block, delay or change requests, or send them to another server, for HTTP and decrypted HTTPS. Edit them in the web UI, or load a file with `-rules`. Every exchange says which rules took part.
+- **Edit and send.** Change any part of a captured request in the web UI and send it, or write one from nothing. The new answer opens beside the old one.
+- **Breakpoints.** A rule can pause a request, its response or both. Edit it in the web UI and let it go on, answer it yourself, or drop it. Nothing waits longer than a time limit, and agents can see what waits but not touch it.
+- **Changes by agents.** `-allow-changes` adds MCP tools that make rules and send captured requests again. It is off by default. A replay goes only to the server that got the original, and nothing that an agent causes gets to trafficmcp itself.
 - **Web UI.** Watch captures arrive, filter the request table, inspect headers, bodies and timings, and copy requests as curl commands.
 - **HAR.** Import captures and export filtered sessions from the UI, CLI or API. Exports mask recognized secrets in text by default.
 - **Record.** `trafficmcp record` runs one command, saves its requests as a masked HAR file, and exits with the code of the command. It fits into CI jobs.
@@ -17,4 +21,4 @@
 - **TLS passthrough.** Tunnel selected hosts without decryption. An optional fallback temporarily tunnels hosts after a rejected handshake when decryption has yet to succeed for that host.
 - **Packaging.** Windows, macOS and Linux archives and checksums, Debian and RPM packages, a Homebrew source formula, and Scoop and Winget manifests.
 
-The original header order is lost, and WebSocket messages are not compressed on their way through. See [Known limits](https://github.com/Prateeks16/trafficmcp/blob/main/README.md#known-limits).
+The original header order is lost, WebSocket messages are not compressed on their way through, and rules do not apply to them. See [Known limits](https://github.com/Prateeks16/trafficmcp/blob/main/README.md#known-limits).

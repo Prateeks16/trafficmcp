@@ -3,7 +3,7 @@
 // a few above and below. An empty box as high as all rows together gives the
 // scroll bar its right size, and each row is placed inside of it by its number.
 
-import { element, formatDuration, formatSize, methodClass, statusClass, statusText } from './dom.js';
+import { element, formatDuration, formatSize, methodClass, ruleMarks, statusClass, statusText } from './dom.js';
 
 const rowHeight = 24; // in pixels, the same as --row-height in style.css
 const headHeight = 28; // the row of column names, the same as --head-height in style.css
@@ -64,6 +64,12 @@ export class Table {
     this.selectedID = id;
     this.planRender();
     this.onSelect(id);
+  }
+
+  // mark selects a row without telling anybody. The row may still be on its way.
+  mark(id) {
+    this.selectedID = id;
+    this.planRender();
   }
 
   // selectNewest selects the last row, if there is one.
@@ -214,7 +220,7 @@ export class Table {
 }
 
 function rowElement(row) {
-  const path = element('span', '', row.path);
+  const path = element('span', '', [...ruleMarks(row), row.path]);
   path.title = row.path;
   const cells = [
     element('span', 'number dim', row.id),
@@ -223,8 +229,8 @@ function rowElement(row) {
     element('span', '', row.host),
     path,
     element('span', 'dim', row.type || '-'),
-    element('span', 'number', row.open ? '-' : formatSize(row.response_size)),
-    element('span', 'number', row.open ? 'open' : formatDuration(row.duration_ms)),
+    element('span', 'number', row.open || row.unfinished ? '-' : formatSize(row.response_size)),
+    element('span', 'number', row.unfinished ? '-' : row.open ? 'open' : formatDuration(row.duration_ms)),
   ];
   for (const cell of cells) cell.setAttribute('role', 'gridcell');
 

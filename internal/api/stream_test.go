@@ -26,11 +26,11 @@ func startStream(ctx context.Context, st *store.Store, target, lastEventID strin
 		req.Header.Set("Last-Event-ID", lastEventID)
 	}
 	rec := httptest.NewRecorder()
-	go newHandler(st, http.NotFoundHandler()).ServeHTTP(rec, req)
+	go newHandler(Options{Store: st, MCP: http.NotFoundHandler()}).ServeHTTP(rec, req)
 	return rec
 }
 
-// events returns what has been sent so far, in a short form: "hello", "ping" or
+// events returns what has been sent so far, in a short form: "hello", "rules", "ping" or
 // the ID of a session, with a "-" in front if it does not match the filter.
 func events(rec *httptest.ResponseRecorder) string {
 	var out []string
@@ -39,6 +39,10 @@ func events(rec *httptest.ResponseRecorder) string {
 		switch {
 		case id == "event: hello":
 			out = append(out, "hello")
+		case id == "event: rules":
+			out = append(out, "rules")
+		case event == "event: paused\ndata: []":
+			// nothing waits, which is said once at the start
 		case id == ": ping":
 			out = append(out, "ping")
 		case strings.HasSuffix(data, `"match":true}`):
@@ -57,11 +61,11 @@ func TestStream(t *testing.T) {
 		name, target, lastEventID string
 		want                      string // after the store got sessions 4 and 5
 	}{
-		{"everything", "/api/stream", "", "hello 1 2 3 4 5"},
-		{"only newer", "/api/stream?since=3", "", "hello 4 5"},
-		{"back after a lost connection", "/api/stream?since=1", "4", "hello 5"},
-		{"ID from before a restart", "/api/stream?since=50", "", "hello 1 2 3 4 5"},
-		{"with a filter", "/api/stream?since=2&filter=/new", "", "hello -3 4 5"},
+		{"everything", "/api/stream", "", "hello rules 1 2 3 4 5"},
+		{"only newer", "/api/stream?since=3", "", "hello rules 4 5"},
+		{"back after a lost connection", "/api/stream?since=1", "4", "hello rules 5"},
+		{"ID from before a restart", "/api/stream?since=50", "", "hello rules 1 2 3 4 5"},
+		{"with a filter", "/api/stream?since=2&filter=/new", "", "hello rules -3 4 5"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -101,8 +105,8 @@ func TestStreamPings(t *testing.T) {
 		time.Sleep(31 * time.Second) // two pings
 		addSession(st, "http://a.example/")
 		synctest.Wait()
-		if got := events(rec); got != "hello ping ping 1" {
-			t.Errorf("events = %s, want hello ping ping 1", got)
+		if got := events(rec); got != "hello rules ping ping 1" {
+			t.Errorf("events = %s, want hello rules ping ping 1", got)
 		}
 	})
 }
@@ -112,7 +116,7 @@ func TestStreamPings(t *testing.T) {
 func TestStreamEndsWithClient(t *testing.T) {
 	st := store.New(store.DefaultMaxBodyBytes)
 	ended := make(chan struct{})
-	handler := newHandler(st, http.NotFoundHandler())
+	handler := newHandler(Options{Store: st, MCP: http.NotFoundHandler()})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler.ServeHTTP(w, r)
 		close(ended)

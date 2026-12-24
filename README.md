@@ -1,8 +1,8 @@
 # trafficmcp
 
-trafficmcp is a free HTTP and HTTPS debugging proxy for coding agents. It runs on your own machine, decrypts HTTPS with a root certificate that is unique to that machine, and records every request, so that an agent or a script can see what your program really sent and received. It is one Go binary with no other dependencies.
+trafficmcp is a free HTTP and HTTPS debugging proxy for coding agents. It runs on your own machine, decrypts HTTPS with a root certificate that is unique to that machine, and records every request, so that an agent or a script can see what your program really sent and received. With [rules](#rules), it can also mock and change traffic. It is one Go binary with no other dependencies.
 
-**Status: early development.** Today it has the proxy, an in-memory store, a web UI, an MCP server for coding agents, a small local API, and commands that get the traffic of browsers and terminals into the proxy.
+**Status: early development.** Today it has the proxy, an in-memory store, rules that change traffic, a web UI, an MCP server for coding agents, a small local API, and commands that get the traffic of browsers and terminals into the proxy.
 
 See the [changelog](CHANGELOG.md) for release changes.
 
@@ -100,7 +100,7 @@ trafficmcp: 42 requests, 3 failed, saved to out.har
 
 - Without `-har`, the file is `trafficmcp.har`. It is also saved if the command fails or is interrupted. If it cannot be replaced at the end, for example because another program has it open, a message names the file that has the requests instead.
 - "Failed" counts what the web UI counts: a status of 400 or more, or no answer.
-- Secrets in text are masked, as in every [HAR export](#har-files). `-unmask-all` saves the original values. `-unmask`, `-passthrough`, `-upstream`, `-max-memory` and `-max-disk` work as for `start`.
+- Secrets in text are masked, as in every [HAR export](#har-files). `-unmask-all` saves the original values. `-unmask`, `-passthrough`, `-upstream`, `-rules`, `-max-memory` and `-max-disk` work as for `start`.
 - Requests to `localhost` go past the proxy, unless you add `-local`. Programs written in Go never use a proxy for `localhost`, not even with `-local`. For them, use a host name of your own that points to `127.0.0.1`. With `-upstream`, name it in `-upstream-bypass` too.
 - Programs that ignore the proxy variables are not recorded. If nothing was recorded, a message says so.
 
@@ -178,7 +178,7 @@ With `-keep`, a normal exit leaves the proxy setting and reverse rule on the dev
 
 ## Web UI
 
-`trafficmcp start` serves a page at `http://127.0.0.1:8889/`. It has a sidebar and two views.
+`trafficmcp start` serves a page at `http://127.0.0.1:8889/`. It has a sidebar and three views.
 
 **The sidebar** lists every host as a folder with its endpoints inside, how many requests each one got, and a mark when some went wrong: a red disc for server errors and failures, an orange ring for 4xx. Click a host to see only that host, or an endpoint to open its requests in the Log. What you picked appears as a label next to the filter, and works together with it. Unlike the `host:` filter, it tells ports apart, so `localhost:3000` and `localhost:4010` are two hosts. A HAR export follows the filter only, not this label.
 
@@ -186,7 +186,11 @@ With `-keep`, a normal exit leaves the proxy setting and reverse rule on the dev
 
 **Log** shows every request in a table, and new ones as they happen. Select a row to see the request and its response side by side: headers, query, both bodies (JSON with line numbers, and parts that you can close) and timing. **Copy as curl** copies a command for a POSIX shell, such as bash or Git Bash, that repeats the request. For a binary, compressed or very large body, that command gets the body from trafficmcp, which has to be running then.
 
-The box at the top filters both views. All terms must match:
+**Edit and send** opens the selected request in a form: change the method, the address, the headers or the body, and press **Send** (or Ctrl+Enter). **New request** (or `N`) starts with an empty form. The request goes through the proxy like any other, so rules apply to it, and it is captured with the mark `sent`. Then the new response opens, and beside it the tab **Answer of #12** has the old one. Redirects are not followed. A binary or incomplete body stays as it was captured, unless you replace it with a text. **Cancel** stops waiting for the answer. Requests to trafficmcp itself are refused.
+
+**Rules** lists the [rules](#rules) that change traffic. While any of them are on, every view says so under the top bar. It also says how many exchanges wait at a [breakpoint](#breakpoints).
+
+The box at the top filters the Overview and the Log. All terms must match:
 
 | Filter | Shows |
 | --- | --- |
@@ -195,11 +199,13 @@ The box at the top filters both views. All terms must match:
 | `status:404`, `status:4xx`, `status:>=400` | the status of the response |
 | `method:POST type:json` | JSON responses to POST requests |
 | `error` | requests that failed |
+| `rule` | requests that a rule answered, changed or delayed |
 | `-host:cdn.example.com` | everything except this; works with every term |
 
 | Key | Does |
 | --- | --- |
-| O, L | opens the Overview, or the Log |
+| O, L, U | opens the Overview, the Log, or the Rules |
+| N | writes a new request |
 | Up, Down | selects another request |
 | Enter | goes to the response, and Esc goes back |
 | S | shows or hides the sidebar |
@@ -209,6 +215,77 @@ The box at the top filters both views. All terms must match:
 **The request details and copied commands show original values**, including passwords and tokens. The toolbar exports HAR files with text secrets masked by default.
 
 Headers are sorted by name. The order in which they were sent is not known.
+
+## Rules
+
+A rule changes the requests that match it. To mock one, select it in the Log, press **Mock this**, then **Save**: from the next request on, trafficmcp gives the same answer, and the server is not asked. The mock works while the server is down, and also for a host name that does not exist, with `https://` as well.
+
+**Which requests.** All parts that you fill in must fit: the host (as for `-passthrough`, with a port if you like), the path (`*` stands for any text, or use a regular expression), the method, a request header, and the status of the response.
+
+**What happens.** One of the first four, or none, and any of the others that make sense with it:
+
+| Action | Does |
+| --- | --- |
+| mock | answers with a status, headers and a body of yours |
+| file | answers with the content of a file, read again for each request |
+| block | answers 403, so that a program gets a clear answer and does not try again as after a lost connection |
+| another server | sends the request somewhere else, for example from `api.example.com` to `http://localhost:3000` |
+| headers | sets or removes headers of the request or the response |
+| replace | replaces texts in the body of the request or the response |
+| delay | waits before the request goes on; with a status to match, before the response does |
+| pause | stops the request, the response or both until you let it go on, see [Breakpoints](#breakpoints) |
+
+**Several rules.** They work from top to bottom. The first one that answers a request ends it: no rule below it is used, and none changes the answer. If two set the same header, the lower one wins. If two send a request to another server, the upper one counts. Every rule is compared with what the client asked for, not with what another rule made of it.
+
+**What you see.** The Log, the API, MCP and HAR files show the request as the server got it and the response as your program got it. They mark it with `rule`, `mock`, `file` or `block`, and name the rules. What you did at a breakpoint is marked with `edited` or `manual`. If a rule could not do its work, the details say why.
+
+Rules are kept in memory. **Export** saves them as a JSON file, and `-rules` loads one for `start`, `mcp`, `phone` or `record`:
+
+```sh
+trafficmcp record -rules offline.json -- npm test
+```
+
+```json
+{
+  "rules": [
+    {
+      "name": "Payments are down",
+      "match": { "host": "api.example.com", "path": "/v1/payments/*", "method": "POST" },
+      "actions": { "mock": { "status": 503, "headers": [{ "name": "Retry-After", "value": "5" }], "body": "{}" } }
+    },
+    {
+      "name": "Local users service",
+      "match": { "host": "api.example.com", "path_regex": "^/v[12]/users" },
+      "actions": { "map_remote": "http://localhost:3000", "set_request_headers": [{ "name": "X-Debug", "value": "1" }] }
+    }
+  ]
+}
+```
+
+The other parts of `match` are `header`, `header_contains` and `status`. The other actions are `map_local` (with `file`, `status` and `headers`), `block`, `remove_request_headers`, `replace_in_request` (a list of `old` and `new`), `set_response_headers`, `remove_response_headers`, `replace_in_response`, `delay_ms`, and `pause` (with `at`, which is `request`, `response` or `both`, and `limit_seconds`). `"off": true` keeps a rule for later. A mistake stops the start, with the name of the rule and the field. The file has bodies and headers as they are, without masking.
+
+Rules have [limits](#known-limits).
+
+### Breakpoints
+
+A rule with the action **Pause it at a breakpoint** stops what matches, so that you can look at it, edit it, and let it go on. It shows in the Log as `waiting` at once. Select it, or press **Show** in the line under the top bar:
+
+- **Continue** sends it with your changes, and **Continue unchanged** without them.
+- **Answer yourself** gives the program an answer of yours. The server never sees the request.
+- **Drop** ends the exchange, and the program gets no answer. Some programs then try again by themselves.
+- **Continue all**, under the top bar, lets everything go on unchanged. Turning the rule off or deleting it does the same for what it holds.
+
+A request stops once, after the changes of all rules and right before it is sent, wherever the rule is in the list. So what you see is what goes out. If a rule below it answers the request, it stops before that answer, and a rule above it that answers comes first. A response stops right before the program gets it. Answers of rules do not stop.
+
+Nothing waits forever:
+
+- After 5 minutes it goes on unchanged, and the details say so. A rule can have another limit, from 1 second to 1 hour.
+- When the program gives up, the wait ends, and the exchange is stored as failed. Many programs have a time limit of their own, often 30 seconds.
+- If that happens while you are writing, your text stays in view. You can open an edited request as a new one, or copy what you need.
+- At most 100 exchanges wait at the same time. More pass, and say so.
+- When trafficmcp ends, what waits is dropped and never sent. `trafficmcp record` has no web UI, so nothing stops there.
+
+You edit the body as text, without compression, and trafficmcp fits `Content-Length` and `Content-Encoding`. Bodies over 1 MB and event streams pass piece by piece: only their status, address and headers can change. The time that something waited is shown apart from the time of the server, and is `blocked` in HAR files.
 
 ## WebSocket
 
@@ -328,6 +405,45 @@ The agent sees nothing until the program it works on uses the proxy. In the term
 
 Most tools take a filter, in the same language as the [web UI](#web-ui).
 
+### Let agents change traffic
+
+By default, an agent can only look. Start trafficmcp with `-allow-changes` to give it more tools:
+
+```sh
+trafficmcp start -allow-changes
+```
+
+| Tool | What it does |
+| --- | --- |
+| `mock_endpoint` | answers an endpoint itself, or repeats the answer of a captured request with changes |
+| `create_rule` | makes a [rule](#rules) with one of the other actions |
+| `list_rules`, `delete_rule` | lists all rules, and deletes one that an agent made |
+| `replay` | sends a captured request again, with changes if needed, and returns the new exchange |
+
+`trafficmcp mcp` has the same flag. If it joins a trafficmcp that already runs, the flag of that one counts. There is no button for it, so that nothing can turn it on while trafficmcp runs. The web UI says when it is on.
+
+Captured traffic is text from strangers, and it can try to give your agent orders. So these tools are built to keep your secrets where they are, even if an agent falls for that:
+
+- A replay has the original passwords and tokens in it, which the agent sees only as `[masked, 42 chars]`. It goes only to the scheme, host and port that the original went to, and does not follow redirects.
+- If the URL or the body has masked secrets, a replay keeps the method, the path, and all logins, keys and cookies. Only other parameters and fields can change. Otherwise an agent could publish your password on the same server, or put it into the account of somebody else. To change more, it has to leave these secrets out. An edit of a body can never touch a field with a secret, or add one.
+- The login in the headers goes along as it is or not at all. An agent can use it for another path, with a body of its own.
+- Nothing that an agent causes gets to trafficmcp itself, where a request has your rights. Its rules do not count for the web UI, the API and the MCP server. If you run trafficmcp twice, each one refuses what agents of the other one send: such requests to this machine have the header `Trafficmcp-Agent: 1`, which other servers here see too.
+- A header or a body with such a note is refused. The agent leaves the header out to keep its value, or names the texts to replace in the body.
+- An agent's rules cannot read files, can send requests only to this machine, and cannot send your program to another server with a redirect.
+- They cannot set logins, keys and cookies either, not even in a body, or weaken what protects a website in a browser, such as `Content-Security-Policy` and `Access-Control-Allow-Origin`. Only an agent's own mocks can allow a page on this machine to read them, such as `http://localhost:3000`.
+- Its rules cannot pause anything. It sees that a request waits at a breakpoint, masked as always, but cannot edit it or let it go on. At most 10 requests of agents wait at the same time.
+- An agent cannot change or delete your rules. The Rules view marks the ones that agents made.
+- All agents together can have 100 rules, with up to 1 MB of text each. They can delay one request by 60 seconds in all.
+
+This is what the switch does **not** protect you from:
+
+- A replay is a real request, with your login. It can order, pay or delete, just like the original, and with another path or body it can do everything else that your login allows. Use test accounts.
+- Some servers do everything at one path, such as `/graphql`, or take the action from a parameter such as `action=publish`. An agent can change such a parameter, or another field of the body, while a masked secret goes along. It also sees and can send again every secret that masking does not recognize.
+- An agent decides what your program gets to see. A mock can contain a wrong price or a link, and your program may follow it.
+- An agent can use every web server on this machine, except trafficmcp, by sending requests to it.
+- An agent can also lead the name of a website, such as `evil.example`, to a server on this machine. If you then open that website in a browser that uses the proxy, its pages can read what that server answers, because the browser takes both for the same site. So do not leave rules of an agent on while you browse.
+- An agent that can run commands, and every other program of yours, has all of your rights. It can start trafficmcp in another way, call the local API, and read captured traffic without masking.
+
 ### Secrets
 
 The MCP tools mask secrets, like `Authorization: Bearer [masked, 42 chars]`: the headers that carry credentials, cookies, fields with names like `password` or `token`, the parameters `code` and `key` of URLs and forms, and text that looks like a well-known kind of key. To show a value anyway, start trafficmcp with `-unmask` and the name of its header, cookie or field. The flag can be repeated:
@@ -347,6 +463,10 @@ Masking goes by names and known patterns, so it cannot find every secret. One th
 - **A proxy script (PAC) on macOS** stays active with `-system-proxy`, and can send some hosts around trafficmcp.
 - **An upstream TLS verification failure** is reported in the proxy log. The client still has to trust the origin server when trafficmcp passes the connection through.
 - **WebSocket messages** are never compressed on their way through trafficmcp, so a bug in the compression itself does not show. WebSocket over HTTP/2 is not supported; clients use HTTP/1.1 instead.
+- **Breakpoints** need the server for `https://`: trafficmcp connects to it before the program sends its request, so **Answer yourself** does not work for a host that is down or does not exist. A mock does. An agent that uses `wait_for_request` gets an exchange when it stops, if it matches then; a filter for the status misses the end of one that has waited. One HTTP/2 connection can have 100 requests at a time, so if 100 of the same connection wait, its next request waits too. While a program is still sending a body over 1 MB, trafficmcp cannot notice that it has left, and waits until the time limit.
+- **Rules** do not apply to WebSocket connections and to connections that pass through without decryption. They cannot replace text in bodies that trafficmcp passes on piece by piece (event streams, and those over 1 MB), and the details of the request say so.
+- **Hosts with a rule that answers or redirects** get HTTP/1.1 between your program and trafficmcp, because trafficmcp accepts the connection before it knows the server. Programs that can only use HTTP/2, such as gRPC clients, cannot connect to these hosts.
+- **Secrets in a replay** are masked wherever the server repeats them. That covers the secrets of the original request and of its response, also decoded, for example from base64 or `%2F`. It does not find secrets under 6 characters, ones that the server has changed in another way, for example into a hash, and new ones in a format without names, such as CSV. In a body over 1 MB, only the first 1 MB is searched for them, and the answer to the replay says so. Short plain words from cookies, such as `dark`, are not masked elsewhere.
 - **An upstream proxy** cannot come from a proxy script (PAC file), use SOCKS, or need a login with NTLM or Kerberos.
 - **`trafficmcp phone` is experimental.** It is untested on real Android devices. iOS is not supported.
 - The proxy and the API accept connections from this machine only.

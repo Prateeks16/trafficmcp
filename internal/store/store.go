@@ -11,6 +11,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/Prateeks16/trafficmcp/internal/redact"
 )
 
 // DefaultMaxBodyBytes is how many bytes of bodies a store keeps by default (1 GB).
@@ -45,6 +47,19 @@ type Session struct {
 
 	WebSocket *WebSocket // nil if this is not a WebSocket connection
 
+	// What rules did to this exchange (see package rules). The request is as the
+	// server got it, and the response as the client got it.
+	Rules    []RuleUse
+	Answer   string  // mock, file or block if a rule answered, or manual if the user did; no server saw the request
+	AskedURL string  // what the client asked for, if a rule or the user changed the URL
+	Replay   *Replay // nil if a program sent this request by itself
+
+	// Server is the "host:port" that the tunnel of this request led to, if the
+	// request in it named another host. Usually it is empty.
+	Server string
+
+	Breakpoint *Breakpoint // nil if it never waited at one
+
 	requestFile, responseFile       bodyFile
 	Imported                        bool
 	RequestDecoded, ResponseDecoded bool
@@ -53,6 +68,33 @@ type Session struct {
 	Receive                         time.Duration // time after response headers, if measured
 	Decrypted                       bool          // true for HTTPS that the proxy decrypted, false for plain HTTP
 	Error                           string        // why the exchange failed, empty if it did not
+}
+
+// RuleUse is a rule that took part in an exchange.
+type RuleUse struct {
+	Name string `json:"name"`
+	Note string `json:"note,omitempty"` // what it could not do, if anything
+}
+
+// Breakpoint says that an exchange has waited until the user let it go on. The
+// session is in the store from its first wait on, and gets replaced when there
+// is more to tell.
+type Breakpoint struct {
+	Waits  string        // what waits now: request, response, or "" if nothing
+	Open   bool          // the exchange is not finished, so its end is missing
+	Edited string        // what the user has changed: request, response, both, or ""
+	Waited time.Duration // all waits together; Duration does not include them
+}
+
+// Replay marks a request that did not come from a program: an agent has sent a
+// captured one again, or the user has written one in the web UI.
+type Replay struct {
+	Of     uint64 // the ID of the session it repeats, or 0
+	ByUser bool   // else an agent sent it
+
+	// Secrets are the ones in that session. The agent must not see them in the
+	// answer either, whatever the server does with them.
+	Secrets *redact.Secrets
 }
 
 func (s *Session) bodyBytes() int64 {
@@ -103,6 +145,22 @@ func (st *Store) Add(s Session) uint64 {
 	return s.ID
 }
 
+// Replace puts a newer version of a session in the place of the one with this ID,
+// which must not have files. It reports false if that is no longer there.
+func (st *Store) Replace(id uint64, s Session) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.closed || len(st.sessions) == 0 || id < st.sessions[0].ID || id > st.lastID {
+		return false
+	}
+	old := &st.sessions[id-st.sessions[0].ID]
+	s.ID = id
+	st.bodyBytes += st.memorySize(s) - st.memorySize(*old)
+	*old = s
+	st.dropOldest()
+	return true
+}
+
 // dropOldest removes sessions until the bodies fit the cap. The caller holds mu.
 func (st *Store) dropOldest() {
 	for st.bodyBytes > st.maxBodyBytes && len(st.sessions) > 0 {
@@ -121,12 +179,18 @@ func (st *Store) dropFirst() {
 
 func (st *Store) memorySize(s Session) int64 {
 	size := s.bodyBytes()
+	if s.Replay != nil {
+		size += s.Replay.Secrets.Size()
+	}
 	if st.dir == "" {
 		return size
 	}
 	// Count session and header storage as well, so even empty HTTP traffic
 	// and tunnels are bounded. Map and slice overhead is an estimate.
-	size += int64(512 + len(s.URL) + len(s.Error) + len(s.Method) + len(s.Proto))
+	size += int64(512 + len(s.URL) + len(s.AskedURL) + len(s.Error) + len(s.Method) + len(s.Proto))
+	for _, use := range s.Rules {
+		size += int64(32 + len(use.Name) + len(use.Note))
+	}
 	for _, headers := range []http.Header{s.RequestHeader, s.ResponseHeader} {
 		for name, values := range headers {
 			size += int64(64 + len(name))

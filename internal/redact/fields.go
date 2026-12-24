@@ -85,7 +85,7 @@ func (f field) end(text string) int {
 }
 
 // masked returns a value with its secret masked, so that JSON stays valid.
-func (f field) masked(value string) string {
+func (f field) masked(value string, mask func(string) string) string {
 	if f.kind != jsonField {
 		return mask(value)
 	}

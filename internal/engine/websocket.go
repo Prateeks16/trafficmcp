@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +20,7 @@ import (
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 	"github.com/sirupsen/logrus"
 
+	"github.com/Prateeks16/trafficmcp/internal/hosts"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -46,7 +46,13 @@ type webSockets struct {
 	open     *atomic.Int64
 	insecure bool // do not check the certificates of servers, for tests
 
-	clients sync.Map // the *proxy.ConnContext of each tunnel, by client address
+	clients sync.Map // the *tunnel of each client that has one, by client address
+}
+
+// tunnel is a connection of a client that started with CONNECT.
+type tunnel struct {
+	*proxy.ConnContext
+	address string // of the server; there may be no connection to it yet
 }
 
 // upgrade is a client's request for a WebSocket connection.
@@ -95,17 +101,28 @@ func (ws *webSockets) handle(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// ServerConnected and ClientDisconnected remember which tunnel each client has.
-func (ws *webSockets) ServerConnected(c *proxy.ConnContext) {
-	ws.clients.Store(c.ClientConn.Conn.RemoteAddr().String(), c)
+// Requestheaders and ClientDisconnected remember which tunnel each client has.
+func (ws *webSockets) Requestheaders(f *proxy.Flow) {
+	if f.Request.Method == http.MethodConnect {
+		client := f.ConnContext.ClientConn.Conn.RemoteAddr().String()
+		ws.clients.Store(client, &tunnel{f.ConnContext, f.Request.URL.Host})
+	}
 }
 
 func (ws *webSockets) ClientDisconnected(client *proxy.ClientConn) {
 	address := client.Conn.RemoteAddr().String()
 	// By now, the system can have given the same port to another client.
-	if tunnel, ok := ws.clients.Load(address); ok && tunnel.(*proxy.ConnContext).ClientConn == client {
-		ws.clients.CompareAndDelete(address, tunnel)
+	if found, ok := ws.clients.Load(address); ok && found.(*tunnel).ClientConn == client {
+		ws.clients.CompareAndDelete(address, found)
 	}
+}
+
+// tunnelTo returns the address that this client has asked for with CONNECT.
+func (ws *webSockets) tunnelTo(client *proxy.ClientConn) string {
+	if found, ok := ws.clients.Load(client.Conn.RemoteAddr().String()); ok {
+		return found.(*tunnel).address
+	}
+	return ""
 }
 
 // wrap puts us in front of the handler that gets the requests in tunnels.
@@ -119,21 +136,21 @@ func (ws *webSockets) wrap(next http.Handler) http.Handler {
 		// go-mitmproxy has a connection to the server already, for the other
 		// requests of this client, but does not give it to us. The server may
 		// close it at any time, which must not end the WebSocket connection.
-		tunnel := found.(*proxy.ConnContext)
-		if err := keepOpen(tunnel); err != nil {
+		open := found.(*tunnel)
+		if err := keepOpen(open.ConnContext); err != nil {
 			logrus.Warn(err)
 		}
 		ws.hijack(w, upgrade{
-			request: r, secure: tunnel.ClientConn.Tls, connection: tunnel.ClientConn.Id.String(),
-		}, tunnel.ServerConn.Address)
+			request: r, secure: open.ClientConn.Tls, connection: open.ClientConn.Id.String(),
+		}, open.address)
 	})
 }
 
 // close ends all tunnels. go-mitmproxy leaves them alone when it closes. The
 // exchanges in them then fail, and get stored like that.
 func (ws *webSockets) close() {
-	ws.clients.Range(func(_, tunnel any) bool {
-		tunnel.(*proxy.ConnContext).ClientConn.Conn.Close()
+	ws.clients.Range(func(_, found any) bool {
+		found.(*tunnel).ClientConn.Conn.Close()
 		return true
 	})
 }
@@ -156,15 +173,15 @@ func (ws *webSockets) dial(address string, up upgrade) (net.Conn, error) {
 	defer cancel()
 	if _, _, err := net.SplitHostPort(address); err != nil {
 		port := map[bool]string{false: "80", true: "443"}[up.secure]
-		address = net.JoinHostPort(hostName(address), port)
+		address = net.JoinHostPort(hosts.Name(address), port)
 	}
 	conn, err := ws.upstream.dial(ctx, address)
 	if err != nil || !up.secure {
 		return conn, err
 	}
-	name := hostName(address)
+	name := hosts.Name(address)
 	if net.ParseIP(name) != nil { // the certificate is more likely for a name
-		name = hostName(cmp.Or(up.request.Host, address))
+		name = hosts.Name(cmp.Or(up.request.Host, address))
 	}
 	secure := tls.Client(conn, &tls.Config{ServerName: name, InsecureSkipVerify: ws.insecure})
 	if err := secure.HandshakeContext(ctx); err != nil {
@@ -198,33 +215,17 @@ func (ws *webSockets) Responseheaders(f *proxy.Flow) {
 		ws.relay(upgrade{
 			request: request, connection: f.ConnContext.ClientConn.Id.String(),
 			client: client, fromClient: fromClient,
-			dial: func() (net.Conn, error) { return halfClosing(f.ConnContext.ServerConn.Conn), nil },
+			dial: func() (net.Conn, error) {
+				if f.ConnContext.ServerConn == nil { // see late_dial.go
+					return ws.dial(f.Request.URL.Host, upgrade{request: request})
+				}
+				return f.ConnContext.ServerConn.Conn, nil
+			},
 		})
 	}
 	client.Close()
 	panic(http.ErrAbortHandler) // as in tunnels.handle
 }
-
-// halfClosing adds CloseWrite to go-mitmproxy's connection to a server, which
-// wraps a TCP connection and hides that it can do that. Without it, a server
-// would not learn that its client has stopped sending.
-func halfClosing(conn net.Conn) net.Conn {
-	wrapper := reflect.Indirect(reflect.ValueOf(conn))
-	if wrapper.Kind() != reflect.Struct || !wrapper.FieldByName("Conn").IsValid() {
-		return conn
-	}
-	if inner, ok := wrapper.FieldByName("Conn").Interface().(net.Conn); ok {
-		return halfClosingConn{conn, inner}
-	}
-	return conn
-}
-
-type halfClosingConn struct {
-	net.Conn
-	inner net.Conn
-}
-
-func (c halfClosingConn) CloseWrite() error { return closeWrite(c.inner) }
 
 // startsWebSocket waits for the first bytes, as go-mitmproxy would do next, and
 // leaves them where they are.
@@ -274,7 +275,7 @@ func (ws *webSockets) relay(up upgrade) {
 	fromServer := bufio.NewReader(server)
 	clientLeft := watchClient(up, func() { server.Close() })
 	response, err := askServer(up.request, server, fromServer)
-	if clientLeft() && err != nil {
+	if clientLeft() { // even if an answer came just then, the server is closed now
 		err = errors.New("the client left before the server answered")
 	}
 	if err != nil {

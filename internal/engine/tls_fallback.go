@@ -10,6 +10,7 @@ import (
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 	"github.com/sirupsen/logrus"
 
+	"github.com/Prateeks16/trafficmcp/internal/hosts"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -34,19 +35,21 @@ func (t *tunnels) Requestheaders(f *proxy.Flow) {
 		// A request read over TLS proves success even if the CONNECT handler
 		// is still returning from handing off the connection.
 		if f.ConnContext.ClientConn.Tls && f.ConnContext.ServerConn != nil {
-			t.markVerified(hostName(f.ConnContext.ServerConn.Address))
+			t.markVerified(hosts.Name(f.ConnContext.ServerConn.Address))
 		}
 		return
 	}
 	handshakeHook.Do(func() { logrus.AddHook(tlsFailures{}) })
 	address := f.ConnContext.ClientConn.Conn.RemoteAddr().String()
-	pending := &handshake{flow: f, tunnels: t, host: hostName(f.Request.URL.Host)}
+	pending := &handshake{flow: f, tunnels: t, host: hosts.Name(f.Request.URL.Host)}
 	handshakes.Store(address, pending)
 	go func() {
 		<-f.Done()
 		// After upstream TLS succeeds, this handler returns only after it
 		// hands off a successful client connection or logs a client error.
-		if pending.upstream.Load() && !pending.failed.Load() {
+		// With a late connection to the server, there is only the client's side.
+		ready := pending.upstream.Load() || (dialsLate(f.ConnContext) && f.ConnContext.ClientConn.Tls)
+		if ready && !pending.failed.Load() {
 			t.markVerified(pending.host)
 		}
 		handshakes.CompareAndDelete(address, pending)
@@ -64,11 +67,12 @@ type tlsFailures struct{}
 func (tlsFailures) Levels() []logrus.Level { return []logrus.Level{logrus.ErrorLevel} }
 
 func (tlsFailures) Fire(entry *logrus.Entry) error {
-	if entry.Data["in"] != "Proxy.attacker.httpsTlsDial" {
+	late := entry.Data["in"] == "Proxy.attacker.httpsLazyAttack" // see late_dial.go
+	if !late && entry.Data["in"] != "Proxy.attacker.httpsTlsDial" {
 		return nil
 	}
 	value, ok := handshakes.Load(entry.Data["host"])
-	if !ok || !value.(*handshake).upstream.Load() {
+	if !ok || !(late || value.(*handshake).upstream.Load()) {
 		return nil
 	}
 	pending := value.(*handshake)
@@ -77,7 +81,9 @@ func (tlsFailures) Fire(entry *logrus.Entry) error {
 		return nil
 	}
 	f := pending.flow
-	pending.tunnels.considerFallback(pending.host)
+	if !late { // a rule is for this host, and it could not work in a passthrough
+		pending.tunnels.considerFallback(pending.host)
+	}
 	action := "rejected"
 	if entry.Message == "EOF" {
 		action = "closed during"

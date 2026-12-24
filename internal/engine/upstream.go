@@ -12,7 +12,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 
+	"github.com/Prateeks16/trafficmcp/internal/hosts"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
 )
 
@@ -37,7 +37,7 @@ const dialTimeout = 30 * time.Second
 // way, see upstreamTransport.
 type upstream struct {
 	proxy    *url.URL // has the password, so never print it; nil without a proxy
-	bypass   []string // hosts to connect to directly, as in matchHost
+	bypass   []string // hosts to connect to directly, as in hosts.Match
 	insecure bool     // do not check the certificate of an https proxy, for tests
 
 	relay  *url.URL // where the relay listens
@@ -67,7 +67,7 @@ func ParseUpstream(text string) (*url.URL, error) {
 // as its upstream proxy, trafficmcp would call itself without end.
 func PointsTo(proxy *url.URL, address net.Addr) bool {
 	own, ok := address.(*net.TCPAddr)
-	if !ok || proxyPort(proxy) != strconv.Itoa(own.Port) {
+	if !ok || portOf(proxy) != strconv.Itoa(own.Port) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -83,8 +83,8 @@ func PointsTo(proxy *url.URL, address net.Addr) bool {
 	return false
 }
 
-func proxyPort(proxy *url.URL) string {
-	return cmp.Or(proxy.Port(), map[string]string{"http": "80", "https": "443"}[proxy.Scheme])
+func portOf(address *url.URL) string {
+	return cmp.Or(address.Port(), map[string]string{"http": "80", "https": "443"}[address.Scheme])
 }
 
 // startRelay opens the port of the relay. The random password keeps other
@@ -118,27 +118,16 @@ func (u *upstream) uses(authority string) bool {
 	if u.proxy == nil {
 		return false
 	}
-	host := hostName(authority)
-	if isLocalhost(host) {
+	if loopback.LeadsHere(authority) {
 		return false
 	}
+	host := hosts.Name(authority)
 	for _, pattern := range u.bypass {
-		if matchHost(host, pattern) {
+		if hosts.Match(host, pattern) {
 			return false
 		}
 	}
 	return true
-}
-
-// isLocalhost knows more forms than loopback.IsLoopback, which decides what may
-// listen. Connecting to 0.0.0.0 or [::] also leads to this computer, and so does
-// every name that ends in .localhost (RFC 6761).
-func isLocalhost(host string) bool {
-	if loopback.IsLoopback(host) || strings.HasSuffix(host, ".localhost") {
-		return true
-	}
-	ip, err := netip.ParseAddr(host)
-	return err == nil && (ip.Unmap().IsLoopback() || ip.Unmap().IsUnspecified())
 }
 
 // dial connects to a server. address needs a port.
@@ -148,7 +137,7 @@ func (u *upstream) dial(ctx context.Context, address string) (net.Conn, error) {
 	if !u.uses(address) {
 		return new(net.Dialer).DialContext(ctx, "tcp", address)
 	}
-	conn, err := new(net.Dialer).DialContext(ctx, "tcp", net.JoinHostPort(u.proxy.Hostname(), proxyPort(u.proxy)))
+	conn, err := new(net.Dialer).DialContext(ctx, "tcp", net.JoinHostPort(u.proxy.Hostname(), portOf(u.proxy)))
 	if err != nil {
 		return nil, u.unreachable(err)
 	}
@@ -290,7 +279,8 @@ type upstreamTransport struct {
 	upstream *upstream
 }
 
-func newUpstreamTransport(transport *http.Transport, u *upstream) *upstreamTransport {
+// useUpstream makes a transport send everything to the upstream proxy.
+func useUpstream(transport *http.Transport, u *upstream) {
 	transport.Proxy = func(r *http.Request) (*url.URL, error) {
 		if u.uses(r.URL.Host) {
 			return u.proxy, nil
@@ -302,7 +292,6 @@ func newUpstreamTransport(transport *http.Transport, u *upstream) *upstreamTrans
 	transport.OnProxyConnectResponse = func(_ context.Context, _ *url.URL, request *http.Request, response *http.Response) error {
 		return u.checkAnswer(request.Host, response.StatusCode)
 	}
-	return &upstreamTransport{Transport: transport, upstream: u}
 }
 
 func (t *upstreamTransport) RoundTrip(r *http.Request) (*http.Response, error) {

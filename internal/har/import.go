@@ -161,7 +161,22 @@ func newSession(e Entry) (store.Session, error) {
 		Method: req.Method, URL: req.URL, Proto: req.HTTPVersion, Status: res.Status, Error: cmp.Or(res.Error, e.Error),
 		RequestHeader: headerMap(req.Headers), ResponseHeader: headerMap(res.Headers),
 		ResponseSize: res.BodySize, RequestSize: req.BodySize, ServerIP: e.ServerIP, Connection: e.Connection,
-		TunnelReason: e.TunnelReason,
+		TunnelReason: e.TunnelReason, Rules: e.Rules, AskedURL: e.AskedURL, Server: e.Server,
+	}
+	switch e.Answer {
+	case "mock", "file", "block", "manual":
+		s.Answer = e.Answer
+	}
+	if e.Paused {
+		s.Breakpoint = &store.Breakpoint{Waited: duration(e.Timings.Blocked)}
+		s.Duration = max(0, s.Duration-s.Breakpoint.Waited)
+		switch e.Edited {
+		case "request", "response", "both":
+			s.Breakpoint.Edited = e.Edited
+		}
+	}
+	if e.Replay || e.Sent {
+		s.Replay = &store.Replay{ByUser: e.Sent} // the IDs in the file mean nothing here
 	}
 	if req.Method == http.MethodConnect {
 		s.URL = address.Host

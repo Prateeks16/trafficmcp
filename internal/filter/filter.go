@@ -7,6 +7,7 @@
 //	method:POST        this method
 //	type:json          this type, as in the TYPE column of package summary
 //	error              the exchange failed
+//	rule               a rule changed it or answered it
 //	-host:google.com   a minus in front of any term turns it around
 //
 // A failed exchange without a status matches no status term. An empty filter
@@ -65,6 +66,8 @@ func parseTerm(word string) (term, error) {
 	switch {
 	case word == "error":
 		return func(s store.Session) bool { return s.Error != "" }, nil
+	case word == "rule":
+		return func(s store.Session) bool { return summary.RuleMark(s) != "" }, nil
 	case word == "" || (hasKey && value == ""):
 		return nil, errors.New("it is incomplete")
 	case !hasKey:

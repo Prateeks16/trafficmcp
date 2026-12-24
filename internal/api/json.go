@@ -34,6 +34,27 @@ type sessionJSON struct {
 	Response *messageJSON `json:"response,omitempty"`
 	// WebSocket has the last messages of a WebSocket connection.
 	WebSocket *webSocketJSON `json:"websocket,omitempty"`
+
+	Answer string `json:"answer,omitempty"` // mock, file or block if a rule answered, or manual if the user did
+	Waits  string `json:"waits,omitempty"`  // request or response, if it waits at a breakpoint
+	Edited string `json:"edited,omitempty"` // what the user has changed there: request, response or both
+	rulesJSON
+}
+
+// rulesJSON says what rules did to a session. Its fields stand next to those of
+// the struct that has it.
+type rulesJSON struct {
+	Rules    []store.RuleUse `json:"rules,omitempty"`     // that took part, with a note if something did not work
+	AskedURL string          `json:"asked_url,omitempty"` // what the client asked for, if a rule or the user changed the URL
+	ReplayOf uint64          `json:"replay_of,omitempty"` // the ID of the request that an agent or the user sent again
+}
+
+func newRulesJSON(s store.Session) rulesJSON {
+	out := rulesJSON{Rules: s.Rules, AskedURL: s.AskedURL}
+	if s.Replay != nil {
+		out.ReplayOf = s.Replay.Of
+	}
+	return out
 }
 
 // messageJSON is the part that requests and responses have in common.
@@ -52,6 +73,10 @@ type bodyJSON struct {
 }
 
 func newSessionJSON(s store.Session) sessionJSON {
+	var at store.Breakpoint
+	if s.Breakpoint != nil {
+		at = *s.Breakpoint
+	}
 	out := sessionJSON{
 		ID:           s.ID,
 		Start:        s.Start,
@@ -63,6 +88,10 @@ func newSessionJSON(s store.Session) sessionJSON {
 		Imported:     s.Imported,
 		TunnelReason: s.TunnelReason,
 		Error:        s.Error,
+		Answer:       s.Answer,
+		Waits:        at.Waits,
+		Edited:       at.Edited,
+		rulesJSON:    newRulesJSON(s),
 		Request: messageJSON{
 			Headers: s.RequestHeader,
 			Body:    sessionBodyJSON(s, true, s.RequestSize),

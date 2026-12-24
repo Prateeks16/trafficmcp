@@ -18,7 +18,7 @@ func TestHARAPI(t *testing.T) {
 		Method: "GET", URL: "https://example.test/?token=url-secret", Status: http.StatusOK,
 		RequestHeader: http.Header{"Authorization": {"Bearer header-secret"}},
 	})
-	handler := newHandler(sessions, http.NotFoundHandler())
+	handler := newHandler(Options{Store: sessions, MCP: http.NotFoundHandler()})
 	request := func(method, path, body, origin string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://127.0.0.1"+path, strings.NewReader(body))
 		r.Header.Set("Origin", origin)
@@ -58,7 +58,7 @@ func TestHARMixedEntries(t *testing.T) {
 	st := store.New(store.DefaultMaxBodyBytes)
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/api/har", file)
-	newHandler(st, http.NotFoundHandler()).ServeHTTP(w, req)
+	newHandler(Options{Store: st, MCP: http.NotFoundHandler()}).ServeHTTP(w, req)
 
 	var result har.ImportResult
 	if err := json.Unmarshal(w.Body.Bytes(), &result); w.Code != http.StatusOK || err != nil {
@@ -81,7 +81,7 @@ func TestHARBrokenJSONReportsPartialImport(t *testing.T) {
 	st := store.New(store.DefaultMaxBodyBytes)
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/api/har", strings.NewReader(har))
-	newHandler(st, http.NotFoundHandler()).ServeHTTP(w, req)
+	newHandler(Options{Store: st, MCP: http.NotFoundHandler()}).ServeHTTP(w, req)
 	if w.Code != http.StatusBadRequest || st.LastID() != 1 ||
 		!strings.Contains(w.Body.String(), "Imported 1 entries, skipped 1 (entry 2: invalid HAR entry fields).") {
 		t.Fatalf("partial import: %d %s, latest ID %d", w.Code, w.Body.String(), st.LastID())

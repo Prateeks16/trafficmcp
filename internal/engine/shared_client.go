@@ -21,8 +21,9 @@ const keepIdlePerServer = 64
 
 // tuneSharedClient raises the idle connection limits of go-mitmproxy's shared
 // HTTP client, which carries all plain HTTP (see capture.Requestheaders), and
-// sends it through the upstream proxy if there is one.
-func tuneSharedClient(p *proxy.Proxy, u *upstream) error {
+// sends it through the upstream proxy if there is one. What agents cause goes
+// over connections of its own, see guard.
+func tuneSharedClient(p *proxy.Proxy, u *upstream, g *guard) error {
 	client, transport, err := sharedClient(p)
 	if err != nil {
 		return err
@@ -30,8 +31,16 @@ func tuneSharedClient(p *proxy.Proxy, u *upstream) error {
 	transport.MaxIdleConnsPerHost = keepIdlePerServer
 	transport.IdleConnTimeout = 90 * time.Second // as in http.DefaultTransport
 	if u.proxy != nil {
-		client.Transport = newUpstreamTransport(transport, u)
+		useUpstream(transport, u)
 	}
+	guarded := transport.Clone()
+	guarded.DialContext = g.dial
+	shared := &sharedTransport{everybody: transport, guarded: guarded, guard: g}
+	if u.proxy != nil {
+		shared.everybody = &upstreamTransport{Transport: transport, upstream: u}
+		shared.guarded = &upstreamTransport{Transport: guarded, upstream: u}
+	}
+	client.Transport = shared
 	return nil
 }
 

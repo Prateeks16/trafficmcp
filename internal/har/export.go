@@ -35,8 +35,9 @@ func ExportFiltered(sessions []store.Session, w io.Writer, f filter.Filter, mask
 	encoder := json.NewEncoder(w)
 	count := 0
 	for _, s := range sessions {
+		mask := maskFor(s, mask)
 		if mask != nil {
-			s.URL, s.Error = mask.URL(s.URL), mask.Text(s.Error)
+			s.URL, s.AskedURL, s.Error = mask.URL(s.URL), mask.URL(s.AskedURL), mask.Text(s.Error)
 		}
 		if !f.Match(s) {
 			continue
@@ -57,6 +58,14 @@ func ExportFiltered(sessions []store.Session, w io.Writer, f filter.Filter, mask
 	}
 	_, err := io.WriteString(w, "]}}\n")
 	return count, err
+}
+
+// maskFor also masks what the answer to a replay repeats, see store.Replay.
+func maskFor(s store.Session, mask *redact.Redactor) *redact.Redactor {
+	if mask == nil || s.Replay == nil {
+		return mask
+	}
+	return mask.With(s.Replay.Secrets)
 }
 
 func newEntry(s store.Session, mask *redact.Redactor) (Entry, error) {
@@ -107,6 +116,24 @@ func newEntry(s store.Session, mask *redact.Redactor) (Entry, error) {
 	entry := Entry{
 		Started: s.Start.UTC(), Time: duration, Request: request, Response: response, Timings: timings,
 		ServerIP: s.ServerIP, Connection: s.Connection, Error: s.Error, TunnelReason: s.TunnelReason,
+	}
+	if at := s.Breakpoint; at != nil {
+		// To wait in a queue is the nearest that the format has to a breakpoint.
+		entry.Paused = true
+		entry.Edited, entry.Timings.Blocked = at.Edited, milliseconds(at.Waited)
+		entry.Time += entry.Timings.Blocked
+		if at.Open {
+			entry.Error = "not finished when this file was made"
+		}
+	}
+	entry.Answer, entry.AskedURL, entry.Server = s.Answer, s.AskedURL, s.Server
+	entry.Replay = s.Replay != nil && !s.Replay.ByUser
+	entry.Sent = s.Replay != nil && s.Replay.ByUser
+	for _, use := range s.Rules {
+		if mask != nil {
+			use = store.RuleUse{Name: mask.Text(use.Name), Note: mask.Text(use.Note)}
+		}
+		entry.Rules = append(entry.Rules, use)
 	}
 	if s.WebSocket != nil {
 		addMessages(&entry, s.WebSocket, mask)

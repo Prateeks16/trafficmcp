@@ -9,7 +9,12 @@ async function get(address, signal) {
 
 async function checked(response) {
   if (!response.ok) {
-    const error = new Error((await response.text()).trim());
+    const text = (await response.text()).trim();
+    const error = new Error(text);
+    if (response.headers.get('Content-Type') === 'application/json') {
+      const { error: message, field } = JSON.parse(text); // from writeRuleError
+      Object.assign(error, { message, field });
+    }
     error.status = response.status;
     throw error;
   }
@@ -57,10 +62,14 @@ export function rawBodyAddress(id, part) {
 
 export async function exportHAR(filter) {
   const query = new URLSearchParams({ filter });
-  const response = await checked(await fetch(`/api/har?${query}`));
+  await save(await get(`/api/har?${query}`), 'trafficmcp.har');
+}
+
+// save lets the browser store an answer as a file.
+async function save(response, name) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(await response.blob());
-  link.download = 'trafficmcp.har';
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -72,13 +81,99 @@ export async function importHAR(file) {
   return response.json();
 }
 
-// openStream calls onRow for every new session after lastID. An EventSource
+// loadDraft gets a captured request for the composer, and sendRequest sends one.
+// It takes until the whole answer is there.
+export async function loadDraft(id) {
+  return (await get(`/api/sessions/${id}/draft`)).json();
+}
+
+export async function sendRequest(message, signal) {
+  return write('POST', '/api/send', message, signal);
+}
+
+// What waits at a breakpoint.
+export async function loadPaused(id, signal) {
+  return (await get(`/api/paused/${id}`, signal)).json();
+}
+
+export async function decidePaused(id, decision) {
+  return write('POST', `/api/paused/${id}`, decision);
+}
+
+export async function continueAll() {
+  return write('POST', '/api/paused/continue', {});
+}
+
+// loadRow gets one row again, or null if it is no longer in memory.
+export async function loadRow(id, filter) {
+  try {
+    return await (await get(`/api/sessions/${id}/row?${new URLSearchParams({ filter })}`)).json();
+  } catch (error) {
+    if (error.status === 404) return null;
+    throw error;
+  }
+}
+
+// The rules. The server takes changes only as JSON, and only from this page.
+
+export async function loadRules() {
+  return (await get('/api/rules')).json();
+}
+
+export async function loadRule(id) {
+  return (await get(`/api/rules/${id}`)).json();
+}
+
+// loadMock gets a rule that would mock a captured request. It is not in the list.
+export async function loadMock(sessionID) {
+  return (await get(`/api/sessions/${sessionID}/mock`)).json();
+}
+
+export async function createRule(rule, index) {
+  return write('POST', index === undefined ? '/api/rules' : `/api/rules?at=${index}`, rule);
+}
+
+export async function saveRule(id, rule) {
+  return write('PUT', `/api/rules/${id}`, rule);
+}
+
+export async function deleteRule(id) {
+  return write('DELETE', `/api/rules/${id}`);
+}
+
+export async function moveRule(id, to) {
+  return write('POST', `/api/rules/${id}/move`, { to });
+}
+
+export async function switchRule(id, on) {
+  return write('POST', `/api/rules/${id}/switch`, { on });
+}
+
+export async function importRules(file) {
+  return write('POST', '/api/rules/import', file);
+}
+
+export async function exportRules() {
+  await save(await get('/api/rules/export'), 'trafficmcp-rules.json');
+}
+
+async function write(method, address, content, signal) {
+  const body = content instanceof Blob ? content : JSON.stringify(content);
+  const response = await checked(await fetch(address, { method, body, signal, headers: { 'Content-Type': 'application/json' } }));
+  return response.json();
+}
+
+// openStream calls onRow for every new session after lastID. It calls onRules when
+// the rules have changed, and onPaused when something stops at a breakpoint or
+// goes on, and both once at the start. An EventSource
 // connects again by itself, and the server then goes on where it stopped.
-export function openStream({ filter, lastID, onHello, onRow, onLost }) {
+export function openStream({ filter, lastID, onHello, onRow, onRules, onPaused, onLost }) {
   const query = new URLSearchParams({ filter, since: lastID });
   const stream = new EventSource(`/api/stream?${query}`);
   stream.addEventListener('hello', (event) => onHello(JSON.parse(event.data).run));
   stream.addEventListener('message', (event) => onRow(JSON.parse(event.data)));
+  stream.addEventListener('rules', (event) => onRules(JSON.parse(event.data)));
+  stream.addEventListener('paused', (event) => onPaused(JSON.parse(event.data)));
   // After some errors, the browser gives up instead of trying again.
   stream.addEventListener('error', () => onLost(stream.readyState === EventSource.CLOSED));
   return stream;

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Prateeks16/trafficmcp/internal/hosts"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -33,7 +34,7 @@ func TestPassthroughPatterns(t *testing.T) {
 		"deep.sub.example.test:443": "listed", "example.test:443": "", "notexample.test:443": "",
 		"sub.example.test.other:443": "", "other.test:443": "",
 	} {
-		if got := tunnels.reason(hostName(address)); got != want {
+		if got := tunnels.reason(hosts.Name(address)); got != want {
 			t.Errorf("%s = %q, want %q", address, got, want)
 		}
 	}
@@ -144,6 +145,7 @@ func TestPinnedTLSTunnel(t *testing.T) {
 			if status, reply := post(t, client, address, message); status != 201 || reply != message {
 				t.Fatalf("got %d %q", status, reply)
 			}
+			time.Sleep(20 * time.Millisecond) // the clock of Windows moves in steps, and the tunnel has to take some time
 			transport.CloseIdleConnections()
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()

@@ -51,6 +51,11 @@ const usage = `Usage:
   trafficmcp phone     run the proxy and connect an Android device
   trafficmcp phone off restore the Android proxy settings
 
+Rules change traffic: they mock, block, delay or change requests. Make them in
+the web UI, or load a file with -rules. They can also pause a request until you
+have edited it there. With -allow-changes on "start" or "mcp", agents can make
+rules too, and send captured requests again.
+
 Run "trafficmcp <command> -h" to see the flags of a command.
 `
 
@@ -261,6 +266,12 @@ func printIgnored(out io.Writer, s settings) {
 	}
 	if s.systemProxy {
 		fmt.Fprintln(out, "-system-proxy has no effect here either. Stop that trafficmcp, and start it with this flag.")
+	}
+	if s.rules != "" {
+		fmt.Fprintln(out, "-rules has no effect here. Import the file in the web UI of that trafficmcp.")
+	}
+	if s.allowChanges {
+		fmt.Fprintln(out, "-allow-changes has no effect here. Whether agents can change traffic depends on how that trafficmcp was started.")
 	}
 	if s.upstream != "" {
 		fmt.Fprintln(out, "-upstream has no effect here. Stop that trafficmcp, and start it with this flag.")

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
 	"github.com/Prateeks16/trafficmcp/internal/filter"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
@@ -23,16 +24,20 @@ type ui struct {
 	// when the proxy restarts, and an open page could take the new sessions for
 	// old ones. When the name changes, it knows that it has to start over.
 	run string
+
+	rules  *rulesAPI
+	paused *breakpoints.List
 }
 
-func newUI(st *store.Store) *ui {
-	return &ui{store: st, run: rand.Text()}
+func newUI(st *store.Store, rules *rulesAPI, paused *breakpoints.List) *ui {
+	return &ui{store: st, run: rand.Text(), rules: rules, paused: paused}
 }
 
 func (u *ui) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/sessions", u.serveList)
 	mux.HandleFunc("GET /api/sessions/{id}", u.serveDetail)
 	mux.HandleFunc("GET /api/sessions/{id}/body/{part}", u.serveRawBody)
+	mux.HandleFunc("GET /api/sessions/{id}/row", u.serveRow)
 	mux.HandleFunc("GET /api/sessions/{id}/curl", u.serveCurl)
 	mux.HandleFunc("GET /api/sessions/{id}/messages", u.serveMessages)
 	mux.HandleFunc("GET /api/stream", u.serveStream)
@@ -69,6 +74,15 @@ type rowJSON struct {
 	Imported     bool   `json:"imported"`
 	TunnelReason string `json:"tunnel_reason,omitempty"`
 	Decrypted    bool   `json:"decrypted"`
+	Rule         string `json:"rule,omitempty"`   // what rules did: changed, mock, file, block or manual
+	Replay       bool   `json:"replay,omitempty"` // an agent sent it again
+	Sent         bool   `json:"sent,omitempty"`   // the user sent it, see POST /api/send
+
+	// These are for an exchange that has waited at a breakpoint.
+	Waits      string `json:"waits,omitempty"`      // what waits now: request or response
+	Unfinished bool   `json:"unfinished,omitempty"` // so there is no end, status or size yet
+	Edited     string `json:"edited,omitempty"`     // what the user has changed: request, response or both
+	WaitedMS   int64  `json:"waited_ms,omitempty"`  // not a part of duration_ms
 }
 
 func (u *ui) serveList(w http.ResponseWriter, r *http.Request) {
@@ -92,6 +106,19 @@ func (u *ui) serveList(w http.ResponseWriter, r *http.Request) {
 		limit = defaultRows
 	}
 	writeJSON(w, u.list(f, before, int(min(limit, maxRows))))
+}
+
+// serveRow returns one row as the stream sends it. The page asks for it when an
+// exchange that has waited at a breakpoint has changed.
+func (u *ui) serveRow(w http.ResponseWriter, r *http.Request) {
+	f, err := filter.Parse(r.URL.Query().Get("filter"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if s, ok := findSession(w, r, u.store); ok {
+		writeJSON(w, streamRow{rowJSON: newRow(s), Match: f.Match(s)})
+	}
 }
 
 // list collects at most limit rows, from the newest to the oldest. With before,
@@ -126,6 +153,10 @@ func newRow(s store.Session) rowJSON {
 	if s.WebSocket != nil {
 		sent = s.WebSocket.SentBytes
 	}
+	var at store.Breakpoint
+	if s.Breakpoint != nil {
+		at = *s.Breakpoint
+	}
 	return rowJSON{
 		ID:           s.ID,
 		Status:       s.Status,
@@ -142,6 +173,13 @@ func newRow(s store.Session) rowJSON {
 		Decrypted:    s.Decrypted,
 		Imported:     s.Imported,
 		TunnelReason: s.TunnelReason,
+		Rule:         summary.RuleMark(s),
+		Replay:       s.Replay != nil && !s.Replay.ByUser,
+		Sent:         s.Replay != nil && s.Replay.ByUser,
+		Waits:        at.Waits,
+		Unfinished:   at.Open,
+		Edited:       at.Edited,
+		WaitedMS:     at.Waited.Milliseconds(),
 	}
 }
 

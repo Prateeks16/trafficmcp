@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -12,6 +13,9 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
+	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
+	"github.com/Prateeks16/trafficmcp/internal/loopback"
+	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -24,6 +28,9 @@ import (
 //   - StreamResponseModifier: the body is passed on piece by piece, because it
 //     is large or an event stream. Stored a moment after the last piece.
 //   - RequestError or HTTPConnectError: it failed.
+//   - Requestheaders: a rule has answered it, see rules.go.
+//   - Any of these: the user has dropped it at a breakpoint, see pause.go. One
+//     that waits is in the store before, and add completes it.
 type capture struct {
 	proxy.BaseAddon // supplies the hooks we do not need
 	store           *store.Store
@@ -34,6 +41,16 @@ type capture struct {
 	// from the moment it is sent until the flow is stored.
 	uploads   sync.Map
 	headersAt sync.Map
+
+	otherServers sync.Map // by flow ID, see noteOtherServer
+
+	rules     *rules.Set
+	ruled     sync.Map                       // the *ruled of each flow that a rule has matched, by flow ID
+	inTunnels http.Handler                   // for the requests in tunnels, see serveOpenTunnel
+	tunnelTo  func(*proxy.ClientConn) string // the address that a client has asked for with CONNECT
+	replays   *sync.Map                      // the *replay of each connection that has one, by client address
+
+	breakpoints *breakpoints.List
 }
 
 func (c *capture) Requestheaders(f *proxy.Flow) {
@@ -55,20 +72,68 @@ func (c *capture) Requestheaders(f *proxy.Flow) {
 		// is not affected.)
 		f.UseSeparateClient = true
 	}
+	c.noteReplay(f)
+	if f.Request.Method == http.MethodConnect {
+		c.dialLate(f)
+		return
+	}
+	c.noteOtherServer(f)
+	if _, other := c.otherServers.Load(f.Id); !other && serverOf(f) != nil && serverOf(f).gone.Load() {
+		f.UseSeparateClient = true
+	}
+	isReplay := c.replayOf(f) != nil
+	switch {
+	case c.isAgents(f):
+		sendGuarded(f, forAgent)
+	case isReplay:
+		sendGuarded(f, forUser)
+	}
+	answering := c.applyRules(f)
+	c.pauseRequest(f)
+	if answering != nil && f.Response == nil { // else the user has answered it
+		r := c.ruledFlow(f)
+		made := answering.Answer(f.Request.Method)
+		r.use(answering, made.Note)
+		c.answer(f, r, made)
+	}
+	c.showGoingOn(f)
+	markForLoopback(f)
+	if isReplay {
+		mask := c.rules.Mask()
+		c.hideFromAgent(f, slices.Concat(mask.SecretsInHeaders(f.Request.Header), mask.SecretsInURL(f.Request.URL.String())))
+	}
+}
+
+// Request runs when a request body has been read completely.
+func (c *capture) Request(f *proxy.Flow) {
+	c.changeRequestBody(f)
 }
 
 func (c *capture) Responseheaders(f *proxy.Flow) {
 	if f.Request.Method == http.MethodConnect {
+		if dialsLate(f.ConnContext) {
+			c.serveOpenTunnel(f)
+		}
 		return
 	}
 	c.headersAt.Store(f.Id, time.Now())
+	if f.Request.Method == http.MethodHead && f.Request.Raw().Method != http.MethodHead {
+		// The user has made a HEAD of it, but the client waits for a body as long
+		// as this says.
+		f.Response.Header.Set("Content-Length", "0")
+	}
 	length, _ := strconv.ParseInt(f.Response.Header.Get("Content-Length"), 10, 64)
 	f.Stream = f.Stream || length > store.SpillThreshold
+	c.changeResponseHead(f)
 }
 
 // Response runs when a response has been read completely.
 func (c *capture) Response(f *proxy.Flow) {
-	c.add(f, c.newSession(f))
+	c.changeResponseBody(f)
+	c.pauseResponse(f)
+	s := c.newSession(f)
+	c.spillResponse(&s) // the user can have made it longer
+	c.add(f, s)
 }
 
 // RequestError runs when an exchange fails. That can be halfway through the
@@ -77,6 +142,7 @@ func (c *capture) RequestError(f *proxy.Flow, err error) {
 	s := c.newSession(f)
 	s.Error = err.Error()
 	c.add(f, s)
+	forgetServer(f.ConnContext)
 }
 
 // HTTPConnectError runs when the server for an HTTPS request cannot be reached.
@@ -90,11 +156,17 @@ func (c *capture) HTTPConnectError(f *proxy.Flow, err error) {
 
 // StreamRequestModifier lets us read along with a request body.
 func (c *capture) StreamRequestModifier(f *proxy.Flow, body io.Reader) io.Reader {
+	// Go adds its own User-Agent if there is none. An empty one stops that, so the
+	// server gets what the store has.
+	if len(f.Request.Header.Values("User-Agent")) == 0 {
+		f.Request.Header["User-Agent"] = []string{""}
+	}
 	// This runs for every request. A body that is not streamed is already
 	// complete in f.Request.Body, and wrapping it would hide its length.
 	if !f.Stream {
 		return body
 	}
+	c.noteStreamedRequest(f)
 	upload := &bodyRecorder{source: body, kept: c.store.Record()}
 	c.uploads.Store(f.Id, upload)
 	return upload
@@ -105,6 +177,9 @@ func (c *capture) StreamResponseModifier(f *proxy.Flow, body io.Reader) io.Reade
 	if !f.Stream {
 		return body // Response has already stored this flow
 	}
+	c.noteStreamedResponse(f)
+	c.pauseResponse(f) // only its head, which the client does not have yet
+	c.showGoingOn(f)
 	download := &bodyRecorder{source: body, kept: c.store.Record()}
 	c.open.Add(1) // the flow is done a moment before it is stored
 	go func() {
@@ -127,7 +202,11 @@ func (c *capture) SSEMessage(f *proxy.Flow) {
 }
 
 // AccessProxyServer answers requests sent to the proxy as if it were a website.
-func (c *capture) AccessProxyServer(_ *http.Request, w http.ResponseWriter) {
+func (c *capture) AccessProxyServer(r *http.Request, w http.ResponseWriter) {
+	if r.Header.Get(loopback.AgentHeader) != "" {
+		http.Error(w, "agents cannot use trafficmcp itself", http.StatusForbidden)
+		return
+	}
 	http.Error(w, "This is the trafficmcp proxy. Set it as the HTTP proxy of your client.", http.StatusBadRequest)
 }
 
@@ -136,10 +215,40 @@ func (c *capture) add(f *proxy.Flow, s store.Session) {
 	if upload, ok := c.uploads.LoadAndDelete(f.Id); ok {
 		upload.(*bodyRecorder).finish(&s, true)
 	}
-	if at, found := c.headersAt.LoadAndDelete(f.Id); found {
-		s.Receive = max(0, s.Start.Add(s.Duration).Sub(at.(time.Time)))
+	var waiting paused
+	if r := c.ruledFlow(f); r != nil {
+		waiting = r.paused
 	}
-	c.store.Add(s)
+	if at, found := c.headersAt.LoadAndDelete(f.Id); found {
+		// Duration leaves out the waits, but the headers came after the first one.
+		s.Receive = max(0, s.Start.Add(s.Duration+waiting.before).Sub(at.(time.Time)))
+	}
+	c.ruled.Delete(f.Id)
+	c.otherServers.Delete(f.Id)
+	c.markReplay(f, &s)
+	id := waiting.id
+	if id != 0 {
+		about := *s.Breakpoint
+		about.Open = false
+		s.Breakpoint = &about
+	}
+	if id == 0 || !c.store.Replace(id, s) { // it can be gone, if the store was full
+		id = c.store.Add(s)
+	}
+	if waiting.id != 0 {
+		c.breakpoints.Finish(waiting.id) // after the store, so nobody reads the old one
+	}
+	if sent := c.replayOf(f); sent != nil {
+		sent.stored(id)
+	}
+}
+
+// markReplay writes into the session who has sent it, if it was no program.
+func (c *capture) markReplay(f *proxy.Flow, s *store.Session) {
+	if sent := c.replayOf(f); sent != nil {
+		mark := sent.mark
+		s.Replay = &mark
+	}
 }
 
 // newSession copies what the flow knows so far. The headers are cloned because
@@ -156,6 +265,9 @@ func (c *capture) newSession(f *proxy.Flow) store.Session {
 		RequestSize:   int64(len(f.Request.Body)),
 		Decrypted:     f.ConnContext.ClientConn.Tls,
 	}
+	if s.RequestHeader.Get("User-Agent") == "" {
+		s.RequestHeader.Del("User-Agent") // not sent, see StreamRequestModifier
+	}
 	s.Connection = f.ConnContext.ClientConn.Id.String()
 	direct := !f.UseSeparateClient && !c.upstream.uses(f.Request.URL.Host)
 	if server := f.ConnContext.ServerConn; direct && server != nil && server.Conn != nil {
@@ -171,6 +283,13 @@ func (c *capture) newSession(f *proxy.Flow) store.Session {
 		s.ResponseHeader = f.Response.Header.Clone()
 		s.ResponseBody = f.Response.Body
 		s.ResponseSize = int64(len(f.Response.Body))
+	}
+	r := c.ruledFlow(f)
+	if r != nil {
+		r.describe(&s)
+	}
+	if other, found := c.otherServers.Load(f.Id); found && (r == nil || !r.redirected) {
+		s.Server = other.(string)
 	}
 	return s
 }
@@ -200,6 +319,12 @@ func (r *bodyRecorder) Read(p []byte) (int, error) {
 		r.err = cmp.Or(r.err, err)
 	}
 	return n, err
+}
+
+func (r *bodyRecorder) sizeNow() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.size
 }
 
 func (r *bodyRecorder) finish(s *store.Session, request bool) {

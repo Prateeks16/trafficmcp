@@ -3,18 +3,23 @@
 
 import { loadCurl, loadDetail } from './api.js';
 import { bodyView } from './body.js';
-import { element, formatDuration, formatSize, methodClass, statusClass, statusPhrase, statusText } from './dom.js';
+import { element, formatDuration, formatSize, methodClass, ruleMarks, statusClass, statusPhrase, statusText } from './dom.js';
 import { addMessages, follow, messagesView } from './messages.js';
 
 export class Detail {
   // onUpdate gets the new row of an open WebSocket connection when it changes.
-  constructor(pane, onClose, onUpdate) {
+  // onMock gets the ID of a request that should become a rule, and onEdit of one
+  // that should be sent again.
+  constructor(pane, { onClose, onUpdate, onMock, onEdit }) {
     this.pane = pane;
     this.onUpdate = onUpdate;
     this.title = pane.querySelector('#detail-title');
     this.badges = pane.querySelector('#badges');
     this.message = pane.querySelector('#copy-message');
+    this.notes = pane.querySelector('#detail-notes');
     this.copyButton = pane.querySelector('#copy-curl');
+    this.mockButton = pane.querySelector('#mock-this');
+    this.editButton = pane.querySelector('#edit-send');
     this.id = null;
     this.data = null; // what the server says about it, or null while loading
     this.loading = null; // stops the request that is under way
@@ -23,15 +28,26 @@ export class Detail {
       body: (data) => bodyView(this.id, 'request', data.request.body),
       headers: (data) => headersView(data.request.headers),
       query: (data) => queryView(data.url),
+      original: (data) => originalView(data.replay_of, this.original),
     });
+    this.original = null; // the exchange that the request in view repeats
     this.response = new Side(pane.querySelector('#response-side'), 'body', {
-      body: (data) => data.response ? bodyView(this.id, 'response', data.response.body) : [noAnswer()],
+      body: (data) => data.response ? bodyView(this.id, 'response', data.response.body) : [noAnswer(data)],
       messages: (data) => messagesView(data.websocket),
-      headers: (data) => data.response ? headersView(data.response.headers) : [noAnswer()],
+      headers: (data) => data.response ? headersView(data.response.headers) : [noAnswer(data)],
       timing: timingView,
     });
 
     this.copyButton.addEventListener('click', () => this.copyCurl());
+    for (const [button, action] of [[this.mockButton, onMock], [this.editButton, onEdit]]) {
+      button.addEventListener('click', async () => {
+        try {
+          await action(this.id);
+        } catch (error) {
+          this.say(`Not possible: ${error.message}.`);
+        }
+      });
+    }
     pane.querySelector('#close-detail').addEventListener('click', () => {
       this.hide();
       onClose();
@@ -51,6 +67,7 @@ export class Detail {
     const opened = this.pane.hidden;
     try {
       const data = await loadDetail(id, signal);
+      this.original = data.replay_of ? await this.loadOriginal(data.replay_of, signal) : null;
       this.data = data;
       this.pane.hidden = false; // only what is in view can scroll to its end
       this.render();
@@ -64,10 +81,32 @@ export class Detail {
       this.title.title = '';
       this.badges.replaceChildren();
       this.copyButton.hidden = true;
+      this.mockButton.hidden = true;
+      this.editButton.hidden = true;
+      this.notes.hidden = true;
       this.pane.hidden = false;
       this.request.showNote(element('p', 'note warning', error.message));
       this.response.showNote();
     }
+    return opened;
+  }
+
+  // loadOriginal returns null if the original is gone. A new one replaces it when
+  // the memory of trafficmcp is full.
+  async loadOriginal(id, signal) {
+    try {
+      return await loadDetail(id, signal);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return null;
+    }
+  }
+
+  // showWithOriginal opens an exchange that the user has just sent, with the old
+  // answer beside the new one.
+  async showWithOriginal(id) {
+    const opened = await this.show(id);
+    if (this.id === id && this.data?.replay_of) this.request.open('original');
     return opened;
   }
 
@@ -88,6 +127,11 @@ export class Detail {
     const { data } = this;
     const tunnel = Boolean(data.tunnel_reason);
     this.copyButton.hidden = tunnel;
+    this.mockButton.hidden = tunnel || Boolean(data.websocket) || data.method === 'CONNECT';
+    this.editButton.hidden = this.mockButton.hidden;
+    const notes = notesOf(data);
+    this.notes.hidden = notes.length === 0;
+    this.notes.replaceChildren(...notes.map((text) => element('li', '', text)));
     this.title.title = `${data.method} ${data.url}`;
     this.title.replaceChildren(
       element('span', `method ${methodClass(data.method)}`, data.method), ` ${data.url}`,
@@ -106,7 +150,7 @@ export class Detail {
   showBadges() {
     const { data } = this;
     const tunnel = Boolean(data.tunnel_reason);
-    const phrase = data.failed ? '' : statusPhrase(data.status);
+    const phrase = data.failed || data.unfinished ? '' : statusPhrase(data.status);
     this.badges.replaceChildren(
       tunnel
         ? element('span', 'badge', 'tunnel')
@@ -114,16 +158,23 @@ export class Detail {
       data.websocket
         ? badge(data.websocket.open ? 'open' : formatDuration(data.duration_ms), 'How long the connection was open')
         : badge(formatDuration(data.duration_ms), 'Time from the request to the end of the response'),
+      ...(data.waited_ms ? [badge(`+ ${formatDuration(data.waited_ms)} waiting`, 'Time at a breakpoint, not counted in the time before it')] : []),
       badge(formatSize(data.response_size), receivedTitle(data)),
+      ...ruleMarks(data),
     );
   }
 
   // hide sends the pane down, back the way it came. Selecting a row on the way
-  // out stops it.
-  hide() {
+  // out stops it. With atOnce, something else takes the place now.
+  hide(atOnce = false) {
     this.loading?.abort();
     this.id = null;
     this.data = null;
+    if (atOnce) {
+      this.stopLeaving();
+      this.pane.hidden = true;
+      return;
+    }
     if (this.pane.hidden || this.leaving) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.dataset.view !== 'log') {
       this.pane.hidden = true;
@@ -197,6 +248,7 @@ class Side {
     this.data = data;
     this.list.hidden = false;
     this.useMessages(Boolean(data.websocket));
+    this.useOriginal(data.replay_of);
     for (const each of this.tabs) {
       const count = each.querySelector('.tab-count');
       if (count) count.textContent = counts[each.dataset.tab] || '';
@@ -215,6 +267,18 @@ class Side {
     if (yes && this.tab === 'body') this.tab = 'messages';
     if (!yes && this.tab === 'messages') this.tab = 'body';
     this.markTab();
+  }
+
+  // useOriginal shows the tab with the old answer, if there is an old one.
+  useOriginal(id) {
+    const original = this.tabs.find((each) => each.dataset.tab === 'original');
+    if (!original) return;
+    original.hidden = !id;
+    original.textContent = `Answer of #${id}`;
+    if (!id && this.tab === 'original') {
+      this.tab = 'headers';
+      this.markTab();
+    }
   }
 
   countMessages() {
@@ -273,6 +337,51 @@ class Side {
   }
 }
 
+// notesOf says what is not plain about a request: the rules that took part, and
+// that an agent sent it. Without that, a made-up answer would mislead everybody.
+export function notesOf(data) {
+  const notes = [];
+  if (data.sent) {
+    notes.push(data.replay_of ? `You sent this request from here, starting from #${data.replay_of}.` : 'You sent this request from here.');
+  }
+  if (data.replay) {
+    notes.push(data.replay_of ? `An agent sent request #${data.replay_of} again.` : 'An agent sent this request again.');
+  }
+  for (const { name, note } of data.rules ?? []) {
+    notes.push(`Rule "${name}" took part${note ? `, but: ${note}` : ''}.`);
+  }
+  if (data.edited) {
+    notes.push(`You edited the ${data.edited === 'both' ? 'request and the response' : data.edited} at a breakpoint. You see what was sent.`);
+  }
+  if (data.rule === 'manual') {
+    notes.push('You wrote this answer at a breakpoint. The server never saw the request.');
+  } else if (data.rule && data.rule !== 'changed') {
+    notes.push('A rule made this answer. The server never saw the request.');
+  }
+  if (data.asked_url) {
+    notes.push(`The client asked for ${data.asked_url}. ${/request|both/.test(data.edited) ? 'The address was changed on the way.' : 'A rule sent it to another server.'}`);
+  }
+  return notes;
+}
+
+// originalView shows the answer to the request that this one repeats, to compare.
+function originalView(id, original) {
+  if (!original) return [element('p', 'note', `Request #${id} is no longer in memory.`)];
+  const line = element('p', 'badges', [
+    element('span', `badge ${statusClass(original)}`, statusText(original)),
+    badge(formatDuration(original.duration_ms), 'Time from the request to the end of the response'),
+    badge(formatSize(original.response_size), receivedTitle(original)),
+  ]);
+  const { response } = original;
+  if (!response) return [line, noAnswer(original)];
+  return [
+    line,
+    ...bodyView(id, 'response', response.body),
+    element('h3', 'panel-title', 'Headers'),
+    ...headersView(response.headers),
+  ];
+}
+
 function badge(text, title) {
   const made = element('span', 'badge', text);
   made.title = title;
@@ -284,7 +393,8 @@ function receivedTitle(data) {
   return data.websocket ? 'Size of all messages received' : 'Size of the response body';
 }
 
-function noAnswer() {
+function noAnswer(data) {
+  if (data.unfinished) return element('p', 'note', 'There is no answer yet.');
   return element('p', 'note', 'The server never answered.');
 }
 
@@ -315,6 +425,7 @@ function timingView(data) {
     ['Started', new Date(data.start).toLocaleString()],
     ['Exact start', data.start],
     ['Duration', data.websocket?.open ? 'still open' : formatDuration(data.duration_ms)],
+    ...(data.waited_ms ? [['Waited', `${formatDuration(data.waited_ms)} at a breakpoint, not counted above`]] : []),
     [up, formatSize(data.request_size)],
     [down, formatSize(data.response_size)],
     ['Protocol', data.proto || 'unknown'],

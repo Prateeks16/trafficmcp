@@ -21,6 +21,8 @@ import (
 // Redactor masks secrets. It never changes, so it is safe for concurrent use.
 type Redactor struct {
 	unmasked map[string]bool // plain names that the user wants to see
+	known    *Secrets        // to mask wherever they are, see With
+	found    *[]string       // gets every secret that is masked, see recording
 }
 
 // New returns a Redactor that masks everything except the values of the given
@@ -31,6 +33,14 @@ func New(unmask []string) *Redactor {
 		r.unmasked[plain(name)] = true
 	}
 	return r
+}
+
+// mask is for a secret that r has found.
+func (r *Redactor) mask(secret string) string {
+	if r.found != nil && secret != "" {
+		*r.found = append(*r.found, secret)
+	}
+	return mask(secret)
 }
 
 func mask(secret string) string {
@@ -46,13 +56,17 @@ var schemePattern = regexp.MustCompile(`^(?i:basic|bearer|digest|token|negotiate
 
 // Header masks the value of a header.
 func (r *Redactor) Header(name, value string) string {
+	return r.maskKnown(r.header(name, value))
+}
+
+func (r *Redactor) header(name, value string) string {
 	if r.unmasked[plain(name)] {
 		return value
 	}
 	switch strings.ToLower(name) {
 	case "authorization", "proxy-authorization":
 		scheme := schemePattern.FindString(value)
-		return scheme + mask(value[len(scheme):])
+		return scheme + r.mask(value[len(scheme):])
 	case "cookie":
 		cookies := strings.Split(value, ";")
 		for i := range cookies {
@@ -64,14 +78,14 @@ func (r *Redactor) Header(name, value string) string {
 		// not secret, and often the reason why a cookie does not work.
 		cookie, attributes, found := strings.Cut(value, ";")
 		if found {
-			return r.cookie(cookie) + ";" + r.Text(attributes)
+			return r.cookie(cookie) + ";" + r.text(attributes, maxDepth)
 		}
 		return r.cookie(cookie)
 	}
 	if secretName(name) {
-		return mask(value)
+		return r.mask(value)
 	}
-	return r.Text(value)
+	return r.text(value, maxDepth)
 }
 
 // cookie masks one "name=value". Which cookies matter cannot be told from
@@ -79,12 +93,15 @@ func (r *Redactor) Header(name, value string) string {
 func (r *Redactor) cookie(text string) string {
 	name, value, found := strings.Cut(text, "=")
 	if !found {
-		return mask(text)
+		return r.mask(text)
 	}
 	if r.unmasked[plain(name)] {
 		return text
 	}
-	return name + "=" + mask(value)
+	if !secretName(name) && isWord(strings.Trim(value, `"`)) {
+		return name + "=" + mask(value) // but do not mask "dark" everywhere, see With
+	}
+	return name + "=" + r.mask(value)
 }
 
 // URL masks secrets in the query and fragment of a URL, and the password of
@@ -93,22 +110,27 @@ func (r *Redactor) URL(raw string) string {
 	address, fragment, hasFragment := strings.Cut(raw, "#")
 	path, query, hasQuery := strings.Cut(address, "?")
 
-	out := r.Text(path)
+	out := r.text(path, maxDepth)
 	if hasQuery {
 		out += "?" + r.pairs(query, maxDepth)
 	}
 	if hasFragment {
 		out += "#" + r.pairs(fragment, maxDepth)
 	}
-	return out
+	return r.maskKnown(out)
+}
+
+const formType = "application/x-www-form-urlencoded"
+
+func looksLikeJSON(text string) bool {
+	return strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[")
 }
 
 // Body masks secrets in a decoded text body of the given media type.
 func (r *Redactor) Body(text, mediaType string) string {
 	// curl sends this type by default, whatever the body is. So look twice.
-	isJSON := strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[")
-	if mediaType == "application/x-www-form-urlencoded" && !isJSON {
-		return r.pairs(text, maxDepth)
+	if mediaType == formType && !looksLikeJSON(text) {
+		return r.maskKnown(r.pairs(text, maxDepth))
 	}
 	return r.Text(text)
 }
@@ -136,7 +158,7 @@ func (r *Redactor) pair(text string, depth int) string {
 	case r.unmasked[plainName]:
 		return text
 	case secretParameter(plainName):
-		return name + "=" + mask(value)
+		return name + "=" + r.mask(value)
 	}
 	decoded := unescape(value)
 	masked := r.text(decoded, depth-1)
@@ -159,12 +181,12 @@ func unescape(text string) string {
 
 // Text masks secrets in any text: JSON, HTML, logs or error messages.
 func (r *Redactor) Text(text string) string {
-	return r.text(text, maxDepth)
+	return r.maskKnown(r.text(text, maxDepth))
 }
 
 func (r *Redactor) text(text string, depth int) string {
 	if depth <= 0 {
-		return maskTokens(text)
+		return r.maskTokens(text)
 	}
 	var out strings.Builder
 	done := 0 // everything before this index is already in out
@@ -176,11 +198,11 @@ func (r *Redactor) text(text string, depth int) string {
 		if !handled {
 			continue
 		}
-		out.WriteString(maskTokens(text[done:f.start]))
+		out.WriteString(r.maskTokens(text[done:f.start]))
 		out.WriteString(value)
 		done = end
 	}
-	out.WriteString(maskTokens(text[done:]))
+	out.WriteString(r.maskTokens(text[done:]))
 	return out.String()
 }
 
@@ -207,5 +229,5 @@ func (r *Redactor) fieldValue(text string, f field, depth int) (value string, en
 	if shown {
 		return text[f.start:end], end, true
 	}
-	return f.masked(text[f.start:end]), end, true
+	return f.masked(text[f.start:end], r.mask), end, true
 }

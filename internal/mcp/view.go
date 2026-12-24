@@ -10,6 +10,7 @@ import (
 
 	"github.com/Prateeks16/trafficmcp/internal/body"
 	"github.com/Prateeks16/trafficmcp/internal/filter"
+	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 )
@@ -35,9 +36,20 @@ func captured(text string) string {
 // safe returns the session with the secrets in its URL and error text masked.
 // Its headers and bodies are still as captured, see headers and readBody.
 func (t *tools) safe(s store.Session) store.Session {
-	s.URL = t.redactor.URL(s.URL)
-	s.Error = t.redactor.Text(s.Error)
+	mask := t.mask(s)
+	s.URL = mask.URL(s.URL)
+	s.AskedURL = mask.URL(s.AskedURL)
+	s.Error = mask.Text(s.Error)
 	return s
+}
+
+// mask returns what masks the text of this session. The answer to a replay must
+// not show the secrets of the original request, in whatever form it has them.
+func (t *tools) mask(s store.Session) *redact.Redactor {
+	if s.Replay == nil {
+		return t.redactor
+	}
+	return t.redactor.With(s.Replay.Secrets)
 }
 
 // match is safe for sessions that match the filter, and false for all others.
@@ -49,11 +61,11 @@ func (t *tools) match(f filter.Filter, s store.Session) (store.Session, bool) {
 }
 
 // headerLines returns "Name: value" lines, sorted by name, without secrets.
-func (t *tools) headerLines(header http.Header) []string {
+func headerLines(header http.Header, mask *redact.Redactor) []string {
 	var lines []string
 	for name, values := range header {
 		for _, value := range values {
-			lines = append(lines, name+": "+t.redactor.Header(name, value))
+			lines = append(lines, name+": "+mask.Header(name, value))
 		}
 	}
 	slices.Sort(lines) // a map has no fixed order
@@ -79,7 +91,7 @@ func (t *tools) readBody(s store.Session, part string) bodyView {
 	}
 	header := s.BodyHeaders(request)
 	view := bodyView{Body: body.Decode(raw, header)}
-	view.Text = t.redactor.Body(view.Text, view.MediaType)
+	view.Text = t.mask(s).Body(view.Text, view.MediaType)
 	if !decoded && int64(len(raw)) < size {
 		view.missing = fmt.Sprintf(" (only the first %s of %s were captured)", summary.Size(int64(len(raw))), summary.Size(size))
 	}

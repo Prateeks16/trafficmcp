@@ -27,6 +27,7 @@
     <nav class="views segmented" role="tablist" aria-label="Views">
       <button id="view-overview" type="button" role="tab" data-view="overview" aria-controls="overview" title="Overview (O)">Overview</button>
       <button id="view-log" type="button" role="tab" data-view="log" aria-controls="log" title="Log (L)">Log</button>
+      <button id="view-rules" type="button" role="tab" data-view="rules" aria-controls="rules" title="Rules (U)">Rules</button>
     </nav>
 
     <div class="topbar-end">
@@ -39,7 +40,17 @@
     <input id="har-file" type="file" accept=".har,application/json" hidden>
   </header>
 
-  <p id="har-message" class="toast" role="status" hidden></p>
+  <!-- Whoever looks at the traffic must know when it is not what the servers sent. -->
+  <div id="notice" class="notice" hidden>
+    <p id="rules-notice"><strong id="rules-count"></strong> <button id="show-rules" class="link" type="button">Show rules</button></p>
+    <p id="paused-notice"><strong id="paused-count" role="status"></strong> <button id="show-paused" class="link" type="button">Show</button> <button id="continue-all" class="link" type="button" title="Let everything go on unchanged">Continue all</button></p>
+    <p id="agents-notice" title="trafficmcp runs with -allow-changes. Start it without that flag to end this.">Agents can make rules and send requests again</p>
+  </div>
+
+  <div id="toast" class="toast" hidden>
+    <p id="toast-text" role="status"></p>
+    <button id="toast-undo" class="link" type="button" title="Undo (Ctrl+Z)">Undo</button>
+  </div>
 
   <div class="work">
     <aside id="sidebar" class="sidebar" aria-label="Hosts and endpoints">
@@ -74,6 +85,7 @@
           placeholder="Filter: host:example.com status:4xx method:POST error">
         <kbd class="hint" aria-hidden="true">/</kbd>
         <p class="count" title="Requests shown here, of all requests"><output id="count"></output></p>
+        <button id="new-request" class="button" type="button" title="Write a request and send it (N)">New request</button>
         <p id="filter-error" role="alert" hidden></p>
       </div>
 
@@ -159,10 +171,203 @@
           </section>
         </div>
 
+        <section id="rules" class="rules" role="tabpanel" aria-labelledby="view-rules">
+          <section class="rules-pane" aria-labelledby="rules-title">
+            <header class="half-head rules-head">
+              <h2 id="rules-title">Rules</h2>
+              <button id="import-rules" class="button" type="button" title="Add the rules of a file below these">Import</button>
+              <button id="export-rules" class="button" type="button" title="Save all rules as a file, for here or for -rules">Export</button>
+              <button id="new-rule" class="button primary" type="button">New rule</button>
+              <input id="rules-file" type="file" accept=".json,application/json" hidden>
+            </header>
+            <div class="rules-scroll">
+              <div id="rules-empty" class="empty">
+                <h2>No rules</h2>
+                <p>A rule changes the requests that match it: it can answer them itself, send them to another server, block, delay or change them, or pause them until you have looked at them. To start from a real answer, select a request in the Log and press Mock this.</p>
+              </div>
+              <ol id="rule-list" class="rule-list"></ol>
+              <p class="hint-text rules-order">Rules work from top to bottom. The first one that answers a request ends it. A breakpoint stops it after all changes.</p>
+            </div>
+          </section>
+
+          <section id="rule-editor" class="rules-pane" aria-labelledby="rule-title" hidden>
+            <form novalidate>
+              <header class="half-head rules-head">
+                <h2 id="rule-title"></h2>
+                <button id="cancel-rule" class="button" type="button" title="Close without saving (Esc)">Cancel</button>
+                <button id="save-rule" class="button primary" type="submit" title="Save (Ctrl+Enter)">Save</button>
+              </header>
+              <div class="rules-scroll rule-fields">
+                <p id="rule-problem" class="field-problem" role="alert" hidden></p>
+                <p id="rule-note" class="hint-text" hidden>An agent made this rule. When you save it, it becomes yours, and agents can no longer change or delete it.</p>
+                <div class="field" data-field="name">
+                  <label for="rule-name">Name</label>
+                  <input id="rule-name" name="name" type="text" autocomplete="off" placeholder="chosen for you if empty">
+                </div>
+
+                <h3>For which requests</h3>
+                <p class="hint-text">All parts that you fill in must fit. What the client asked for counts, before any rule.</p>
+                <div class="field-row">
+                  <div class="field short" data-field="match.method">
+                    <label for="rule-method">Method</label>
+                    <input id="rule-method" name="match.method" type="text" class="code" spellcheck="false" autocomplete="off" placeholder="any">
+                  </div>
+                  <div class="field" data-field="match.host">
+                    <label for="rule-host">Host</label>
+                    <input id="rule-host" name="match.host" type="text" class="code" spellcheck="false" autocomplete="off" placeholder="any, or *.example.com">
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field short">
+                    <label for="rule-path-kind">Write path as</label>
+                    <select id="rule-path-kind" name="path_kind">
+                      <option value="glob">text with *</option>
+                      <option value="regex">a regex</option>
+                    </select>
+                  </div>
+                  <div class="field" data-field="match.path">
+                    <label for="rule-path">Path</label>
+                    <input id="rule-path" name="match.path" type="text" class="code" spellcheck="false" autocomplete="off">
+                    <p class="hint-text">Without the query. * stands for any text.</p>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field" data-field="match.header">
+                    <label for="rule-header">Has the header</label>
+                    <input id="rule-header" name="match.header" type="text" class="code" spellcheck="false" autocomplete="off" placeholder="any">
+                  </div>
+                  <div class="field" data-field="match.header_contains">
+                    <label for="rule-header-contains">with this in its value</label>
+                    <input id="rule-header-contains" name="match.header_contains" type="text" class="code" spellcheck="false" autocomplete="off" placeholder="anything">
+                  </div>
+                </div>
+                <div class="field short" data-field="match.status" data-kinds="change pause">
+                  <label for="rule-status">Status of the response</label>
+                  <input id="rule-status" name="match.status" type="text" class="code" spellcheck="false" autocomplete="off" placeholder="404 or 4xx">
+                </div>
+
+                <h3>What happens</h3>
+                <div class="field" data-field="actions">
+                  <label for="rule-kind">Action</label>
+                  <select id="rule-kind" name="kind">
+                    <option value="mock">Answer with a mock</option>
+                    <option value="file">Answer with a file</option>
+                    <option value="block">Block it with 403</option>
+                    <option value="remote">Send it to another server</option>
+                    <option value="change">Change it on its way</option>
+                    <option value="pause">Pause it at a breakpoint</option>
+                  </select>
+                </div>
+
+                <div data-kinds="mock">
+                  <div class="field short" data-field="actions.mock.status">
+                    <label for="rule-mock-status">Status</label>
+                    <input id="rule-mock-status" name="actions.mock.status" type="text" class="code" spellcheck="false" autocomplete="off" inputmode="numeric">
+                  </div>
+                  <div class="field" data-field="actions.mock.headers">
+                    <label for="rule-mock-headers">Headers</label>
+                    <textarea id="rule-mock-headers" name="actions.mock.headers" rows="3" class="code" spellcheck="false" autocomplete="off" placeholder="Content-Type: application/json"></textarea>
+                    <p class="hint-text">One in each line.</p>
+                  </div>
+                  <div class="field" data-field="actions.mock.body">
+                    <label for="rule-mock-body">Body</label>
+                    <p id="rule-binary" class="hint-text" hidden><span></span> <button id="replace-binary" class="link" type="button">Write a text instead</button></p>
+                    <textarea id="rule-mock-body" name="actions.mock.body" rows="12" class="code" spellcheck="false" autocomplete="off"></textarea>
+                  </div>
+                </div>
+
+                <div data-kinds="file">
+                  <div class="field" data-field="actions.map_local.file">
+                    <label for="rule-map-local-file">File</label>
+                    <input id="rule-map-local-file" name="actions.map_local.file" type="text" class="code" spellcheck="false" autocomplete="off" placeholder="its full path">
+                    <p class="hint-text">trafficmcp reads it again for each request.</p>
+                  </div>
+                  <div class="field short" data-field="actions.map_local.status">
+                    <label for="rule-map-local-status">Status</label>
+                    <input id="rule-map-local-status" name="actions.map_local.status" type="text" class="code" spellcheck="false" autocomplete="off" inputmode="numeric">
+                  </div>
+                  <div class="field" data-field="actions.map_local.headers">
+                    <label for="rule-map-local-headers">Headers</label>
+                    <textarea id="rule-map-local-headers" name="actions.map_local.headers" rows="3" class="code" spellcheck="false" autocomplete="off" placeholder="Content-Type: application/json"></textarea>
+                    <p class="hint-text">One in each line. Without a Content-Type, the name of the file decides.</p>
+                  </div>
+                </div>
+
+                <div data-kinds="remote">
+                  <div class="field" data-field="actions.map_remote">
+                    <label for="rule-map-remote">Server</label>
+                    <input id="rule-map-remote" name="actions.map_remote" type="text" class="code" spellcheck="false" autocomplete="off" placeholder="localhost:3000, with http:// in front">
+                    <p class="hint-text">A path after the host is put in front of the path of each request.</p>
+                  </div>
+                </div>
+
+                <div data-kinds="remote change">
+                  <h3>Change the request</h3>
+                  <div class="field" data-field="actions.set_request_headers">
+                    <label for="rule-set-request-headers">Set headers</label>
+                    <textarea id="rule-set-request-headers" name="actions.set_request_headers" rows="2" class="code" spellcheck="false" autocomplete="off" placeholder="Name: value"></textarea>
+                  </div>
+                  <div class="field" data-field="actions.remove_request_headers">
+                    <label for="rule-remove-request-headers">Remove headers</label>
+                    <textarea id="rule-remove-request-headers" name="actions.remove_request_headers" rows="1" class="code" spellcheck="false" autocomplete="off" placeholder="Name"></textarea>
+                  </div>
+                  <div class="field" data-field="actions.replace_in_request">
+                    <p class="field-name">Replace in the body</p>
+                    <div class="replacements"></div>
+                    <button class="link" type="button" data-add>Add a text to replace</button>
+                  </div>
+                  <h3>Change the response</h3>
+                  <div class="field" data-field="actions.set_response_headers">
+                    <label for="rule-set-response-headers">Set headers</label>
+                    <textarea id="rule-set-response-headers" name="actions.set_response_headers" rows="2" class="code" spellcheck="false" autocomplete="off" placeholder="Name: value"></textarea>
+                  </div>
+                  <div class="field" data-field="actions.remove_response_headers">
+                    <label for="rule-remove-response-headers">Remove headers</label>
+                    <textarea id="rule-remove-response-headers" name="actions.remove_response_headers" rows="1" class="code" spellcheck="false" autocomplete="off" placeholder="Name"></textarea>
+                  </div>
+                  <div class="field" data-field="actions.replace_in_response">
+                    <p class="field-name">Replace in the body</p>
+                    <div class="replacements"></div>
+                    <button class="link" type="button" data-add>Add a text to replace</button>
+                  </div>
+                </div>
+
+                <div data-kinds="pause remote change">
+                  <h3>Breakpoint</h3>
+                  <p class="hint-text">What stops shows in the Log as waiting, after the changes of all rules. There you can edit it and let it go on.</p>
+                  <div class="field-row">
+                    <div class="field" data-field="actions.pause.at">
+                      <label for="rule-pause-at">Pause</label>
+                      <select id="rule-pause-at" name="actions.pause.at">
+                        <option value="">nothing</option>
+                        <option value="request">the request</option>
+                        <option value="response">the response</option>
+                        <option value="both">the request and the response</option>
+                      </select>
+                    </div>
+                    <div class="field" data-field="actions.pause.limit_seconds">
+                      <label for="rule-pause-limit">Seconds until it goes on by itself</label>
+                      <input id="rule-pause-limit" name="actions.pause.limit_seconds" type="text" class="code" spellcheck="false" autocomplete="off" inputmode="numeric">
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field short" data-field="actions.delay_ms">
+                  <label for="rule-delay-ms">Delay in ms</label>
+                  <input id="rule-delay-ms" name="actions.delay_ms" type="text" class="code" spellcheck="false" autocomplete="off" inputmode="numeric">
+                </div>
+              </div>
+            </form>
+          </section>
+        </section>
+
         <section id="detail" class="detail" aria-label="Selected request" hidden>
+          <ul id="detail-notes" class="detail-notes" hidden></ul>
           <section id="request-side" class="half" aria-label="Request">
             <header class="half-head">
               <p id="detail-title" class="detail-title"></p>
+              <button id="mock-this" class="button" type="button" title="Make a rule that answers this request in the same way">Mock this</button>
+              <button id="edit-send" class="button" type="button" title="Change this request and send it">Edit and send</button>
               <button id="copy-curl" class="button primary" type="button">Copy as curl</button>
             </header>
             <p id="copy-message" class="note" role="status" hidden></p>
@@ -170,6 +375,7 @@
               <button type="button" role="tab" data-tab="body">Body</button>
               <button type="button" role="tab" data-tab="headers">Headers<span class="tab-count"></span></button>
               <button type="button" role="tab" data-tab="query">Query<span class="tab-count"></span></button>
+              <button type="button" role="tab" data-tab="original" title="What the server answered before" hidden></button>
             </div>
             <div class="panel" role="tabpanel" tabindex="0" aria-label="Request"></div>
           </section>
@@ -189,12 +395,65 @@
             <div class="panel" role="tabpanel" tabindex="0" aria-label="Response"></div>
           </section>
         </section>
+        <section id="composer" class="composer" aria-labelledby="composer-title" hidden>
+          <header class="half-head composer-head">
+            <h2 id="composer-title"></h2>
+            <p id="composer-progress" class="hint-text" role="status"></p>
+            <button id="cancel-request" class="button" type="button">Cancel</button>
+            <button id="send-request" class="button primary" type="button" title="Send (Ctrl+Enter)">Send</button>
+          </header>
+          <div id="composer-fields" class="composer-fields"></div>
+        </section>
+
+        <section id="waiting" class="composer" aria-labelledby="waiting-title" hidden>
+          <header class="half-head composer-head">
+            <h2 id="waiting-title"></h2>
+            <p id="waiting-left" class="hint-text"></p>
+            <button class="button" type="button" data-do="drop" title="End it. The program gets no answer.">Drop</button>
+            <button class="button" type="button" data-do="answer">Answer yourself</button>
+            <button class="button" type="button" data-do="unchanged" title="Let it go on as it was">Continue unchanged</button>
+            <button class="button" type="button" data-do="close" title="Put your text away">Close</button>
+            <button class="button primary" type="button" data-do="rescue" title="Nothing is sent before you press Send there">Open as a new request</button>
+            <button class="button primary" type="button" data-do="go" title="With your changes (Ctrl+Enter)">Continue</button>
+          </header>
+          <p id="waiting-about" class="hint-text waiting-about"></p>
+          <details id="waiting-request" class="waiting-request" hidden></details>
+          <div id="waiting-fields" class="composer-fields"></div>
+        </section>
+
+        <!-- The fields of a request or a response that somebody edits. -->
+        <template id="message-fields">
+          <p class="field-problem" role="alert" data-problem hidden></p>
+          <div class="composer-half">
+            <div class="field-row" data-for="request">
+              <div class="field short">
+                <label>Method <input name="method" type="text" class="code" spellcheck="false" autocomplete="off" autocapitalize="characters"></label>
+              </div>
+              <div class="field">
+                <label>Address <input name="url" type="text" inputmode="url" class="code" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="https:// and the rest"></label>
+              </div>
+            </div>
+            <div class="field short" data-for="response">
+              <label>Status <input name="status" type="text" class="code" spellcheck="false" autocomplete="off" inputmode="numeric"></label>
+            </div>
+            <div class="field grows">
+              <label>Headers <textarea name="headers" rows="6" class="code" spellcheck="false" autocomplete="off" placeholder="Name: value"></textarea></label>
+              <p class="hint-text">One in each line. trafficmcp adds Content-Length and the like by itself.</p>
+            </div>
+          </div>
+          <div class="composer-half">
+            <div class="field grows">
+              <label>Body <textarea name="body" rows="8" class="code" spellcheck="false" autocomplete="off"></textarea></label>
+              <p class="hint-text" data-kept hidden><span></span> <button class="link" type="button" data-replace>Write a text instead</button></p>
+            </div>
+          </div>
+        </template>
       </main>
     </div>
   </div>
 
   <footer class="statusbar" aria-hidden="true">
-    <p class="keys"><kbd>O</kbd> Overview <kbd>L</kbd> Log <kbd>S</kbd> Sidebar <kbd>R</kbd> Refresh <kbd>/</kbd> Filter <kbd>Esc</kbd> Show all</p>
+    <p class="keys"><kbd>O</kbd> Overview <kbd>L</kbd> Log <kbd>U</kbd> Rules <kbd>N</kbd> New request <kbd>S</kbd> Sidebar <kbd>R</kbd> Refresh <kbd>/</kbd> Filter <kbd>Esc</kbd> Show all</p>
     <p id="span"></p>
   </footer>
 </body>

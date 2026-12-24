@@ -75,7 +75,7 @@ func TestScripts(t *testing.T) {
 	if err != nil {
 		t.Skip("Node.js is not installed")
 	}
-	if out, err := exec.Command(node, "--test", "testdata/detail.test.mjs").CombinedOutput(); err != nil {
+	if out, err := exec.Command(node, "--test", "testdata/detail.test.mjs", "testdata/edits.test.mjs", "testdata/message.test.mjs", "testdata/rules.test.mjs").CombinedOutput(); err != nil {
 		t.Errorf("%v\n%s", err, out)
 	}
 }

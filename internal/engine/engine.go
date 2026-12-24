@@ -12,12 +12,16 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/lqqyt2423/go-mitmproxy/cert"
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
+	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
+	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -34,6 +38,13 @@ type Options struct {
 	Upstream       *url.URL
 	UpstreamBypass []string
 
+	// Rules change the traffic. Without them, everything passes as it is.
+	Rules *rules.Set
+
+	// Breakpoints is where exchanges wait that a rule pauses. While it is closed,
+	// or missing, none of them does.
+	Breakpoints *breakpoints.List
+
 	// InsecureUpstream turns off certificate checks for the servers the proxy
 	// connects to. It exists for tests that run their own HTTPS server.
 	InsecureUpstream bool
@@ -46,6 +57,14 @@ type Engine struct {
 	webSockets *webSockets
 	upstream   *upstream
 	open       *atomic.Int64 // exchanges that are not in the store yet
+	ca         cert.CA
+
+	serving chan struct{} // closed when Serve has set the address
+	address net.Addr
+	replays *sync.Map // see capture.replays
+	guard   *guard
+
+	breakpoints *breakpoints.List
 }
 
 // New prepares an engine. Serve starts it.
@@ -59,7 +78,8 @@ func New(opts Options) (*Engine, error) {
 		return nil, err
 	}
 	up := &upstream{proxy: opts.Upstream, bypass: opts.UpstreamBypass, insecure: opts.InsecureUpstream}
-	if err := tuneSharedClient(p, up); err != nil {
+	guard := &guard{upstream: up}
+	if err := tuneSharedClient(p, up, guard); err != nil {
 		return nil, err
 	}
 	if up.proxy != nil {
@@ -76,8 +96,14 @@ func New(opts Options) (*Engine, error) {
 		return nil, nil
 	})
 	open := new(atomic.Int64)
+	if opts.Rules == nil {
+		opts.Rules = rules.NewSet(redact.New(nil))
+	}
+	if opts.Breakpoints == nil {
+		opts.Breakpoints = breakpoints.NewList()
+	}
 	tunnels := newTunnels(opts.Store, opts.Passthrough)
-	tunnels.open, tunnels.upstream = open, up
+	tunnels.open, tunnels.upstream, tunnels.rules = open, up, opts.Rules
 	tunnels.noAuto = opts.NoAutoPassthrough
 	webSockets := &webSockets{store: opts.Store, upstream: up, tunnels: tunnels, open: open, insecure: opts.InsecureUpstream}
 	inTunnels, err := attackerField[*http.Server](p, "server")
@@ -85,6 +111,15 @@ func New(opts Options) (*Engine, error) {
 		return nil, err
 	}
 	inTunnels.Handler = webSockets.wrap(inTunnels.Handler)
+	// An upload that waits unread, such as a large one at a breakpoint, takes 1 MB
+	// of what an HTTP/2 connection can have under way. By default that is all, and
+	// the other requests of the client stop too. This is enough for the 100 that
+	// one connection can have.
+	inTunnels.HTTP2 = &http.HTTP2Config{MaxReceiveBufferPerConnection: 128 << 20}
+	// The first Serve of an http.Server completes its settings. go-mitmproxy calls
+	// it in the background, while an early HTTP/2 client may already read them. So
+	// call it here once, with a listener that has nothing to accept.
+	inTunnels.Serve(&oneConn{taken: true})
 	// go-mitmproxy means this function for logins. It is the first to see each
 	// request, so what it handles never gets to go-mitmproxy.
 	p.SetAuthProxy(func(w http.ResponseWriter, r *http.Request) (bool, error) {
@@ -95,13 +130,22 @@ func New(opts Options) (*Engine, error) {
 	})
 	p.AddAddon(tunnels)
 	p.AddAddon(webSockets)
-	p.AddAddon(&capture{store: opts.Store, upstream: up, open: open})
-	return &Engine{proxy: p, tunnels: tunnels, webSockets: webSockets, upstream: up, open: open}, nil
+	replays := new(sync.Map)
+	p.AddAddon(&capture{store: opts.Store, upstream: up, open: open, rules: opts.Rules, inTunnels: inTunnels.Handler, replays: replays, tunnelTo: webSockets.tunnelTo, breakpoints: opts.Breakpoints})
+	return &Engine{
+		proxy: p, tunnels: tunnels, webSockets: webSockets, upstream: up, open: open,
+		ca: opts.CA, serving: make(chan struct{}), replays: replays, guard: guard,
+		breakpoints: opts.Breakpoints,
+	}, nil
 }
 
 // Serve accepts proxy clients on ln until Close is called. Like
 // http.Server.Serve, it always returns an error: http.ErrServerClosed after Close.
+// Call it only once.
 func (e *Engine) Serve(ln net.Listener) error {
+	e.address = ln.Addr()
+	e.Protect(e.address)
+	close(e.serving)
 	return e.proxy.Serve(ln)
 }
 
@@ -132,8 +176,10 @@ func (e *Engine) Settle(limit time.Duration) int64 {
 }
 
 // Close stops the engine and ends all connections. Exchanges that are still open
-// get stored as failed a moment later, see Settle.
+// get stored as failed a moment later, see Settle. That is also so for those that
+// wait at a breakpoint: they could no longer reach their server or their client.
 func (e *Engine) Close() error {
+	e.breakpoints.Close()
 	e.tunnels.close()
 	err := e.proxy.Close()
 	e.webSockets.close()

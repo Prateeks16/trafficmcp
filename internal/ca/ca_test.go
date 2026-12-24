@@ -195,6 +195,28 @@ func TestOpenAgainLoadsSameRoot(t *testing.T) {
 	}
 }
 
+// Two trafficmcp that start together, before there is a CA, must share one.
+func TestOpenAtTheSameTime(t *testing.T) {
+	for range 20 {
+		dir := t.TempDir()
+		var made [4]*CA
+		var failed [4]error
+		var wait sync.WaitGroup
+		for i := range made {
+			wait.Go(func() { made[i], failed[i] = Open(dir) })
+		}
+		wait.Wait()
+		for i := range made {
+			if failed[i] != nil {
+				t.Fatal(failed[i])
+			}
+			if !made[i].GetRootCA().Equal(made[0].GetRootCA()) {
+				t.Fatal("they have different roots")
+			}
+		}
+	}
+}
+
 func TestOpenRefusesBrokenCA(t *testing.T) {
 	write := func(t *testing.T, path, text string) {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {

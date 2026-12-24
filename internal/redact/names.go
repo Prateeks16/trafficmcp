@@ -41,6 +41,24 @@ func secretName(name string) bool {
 	return false
 }
 
+// IsCredential reports whether a header is a login, a key or the like: by its
+// name, or by the look of its value. What the user wants to see does not count.
+func IsCredential(name, value string) bool {
+	return secretName(name) || New(nil).Header(name, value) != value
+}
+
+// IsCredentialParameter is the same for a parameter of a URL.
+func IsCredentialParameter(name, value string) bool {
+	return secretParameter(name) || New(nil).Text(value) != value
+}
+
+// HasSecret reports whether a text has a login, a key or the like in it, as JSON,
+// as a form or in any other way.
+func HasSecret(text string) bool {
+	r := New(nil)
+	return r.Text(text) != text || r.pairs(text, maxDepth) != text
+}
+
 // secretParameter is like secretName, for a parameter of a URL or a form.
 func secretParameter(name string) bool {
 	return secretParameters[plain(name)] || secretName(name)

@@ -51,6 +51,12 @@ func DecodeData(raw []byte, header http.Header) ([]byte, Body, error) {
 	return decodeData(raw, header, 512<<20, true)
 }
 
+// DecodeAll is for a program that goes on with the decoded bytes. Other than
+// Decode, it fails if the body is damaged, or too long to be sent on.
+func DecodeAll(raw []byte, header http.Header) ([]byte, Body, error) {
+	return decodeData(raw, header, maxDecoded, true)
+}
+
 func decodeData(raw []byte, header http.Header, limit int64, complete bool) ([]byte, Body, error) {
 	mediaType, charset := parseContentType(header.Get("Content-Type"))
 	data, err := decompress(raw, header.Values("Content-Encoding"), limit, complete)
@@ -93,7 +99,7 @@ func decompress(data []byte, encodings []string, limit int64, complete bool) ([]
 		// Large bodies are captured only in part, so an error at the end is
 		// normal. What came out before it is still good.
 		if complete && int64(len(unpacked)) > limit {
-			return nil, errors.New("decoded body exceeds archive limit")
+			return nil, errors.New("too long after decompression")
 		}
 		if err != nil && (complete || len(unpacked) == 0) {
 			return nil, fmt.Errorf("damaged %s data", name)

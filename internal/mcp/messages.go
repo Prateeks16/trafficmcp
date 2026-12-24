@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Prateeks16/trafficmcp/internal/body"
+	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 )
@@ -51,7 +52,7 @@ func (t *tools) writeMessages(out *strings.Builder, s store.Session) {
 	first := w.First() + int64(len(w.Messages)-len(last))
 	var lines []string
 	for i, m := range last {
-		text := t.messageText(m)
+		text := messageText(m, t.mask(s))
 		if len(text) > maxInlineText {
 			text, _ = slice(text, 0, maxInlineText)
 			text += "..."
@@ -67,7 +68,7 @@ func (t *tools) readMessages(s store.Session) bodyView {
 	var text strings.Builder
 	first := s.WebSocket.First()
 	for i, m := range s.WebSocket.Messages {
-		text.WriteString(messageLine(first+int64(i), m, t.messageText(m)) + "\n")
+		text.WriteString(messageLine(first+int64(i), m, messageText(m, t.mask(s))) + "\n")
 	}
 	view := bodyView{Body: body.Body{IsText: true, Text: text.String(), Size: text.Len(), MediaType: "one line for each message"}}
 	if first > 1 {
@@ -100,12 +101,12 @@ var lineBreak = regexp.MustCompile(`\r\n|[\n\r\v\f\x{85}\x{2028}\x{2029}]`)
 
 // messageText returns the masked text of a message. Many programs send JSON as
 // a binary message, so look at the bytes and not at the type.
-func (t *tools) messageText(m store.Message) string {
+func messageText(m store.Message, mask *redact.Redactor) string {
 	decoded := body.Decode(m.Data, http.Header{})
 	if !m.Binary && !decoded.IsText {
-		return t.redactor.Text(strings.ToValidUTF8(string(m.Data), "\uFFFD"))
+		return mask.Text(strings.ToValidUTF8(string(m.Data), "\uFFFD"))
 	}
-	return t.redactor.Text(decoded.Text)
+	return mask.Text(decoded.Text)
 }
 
 // searchMessages looks at the newest message first.
@@ -125,7 +126,7 @@ func (t *tools) searchMessages(s store.Session, pattern *regexp.Regexp) (string,
 			direction = "sent"
 		}
 		place := fmt.Sprintf("message #%d (%s, %s)", first+int64(i), direction, m.Time.Format(time.TimeOnly))
-		if hit, ok := snippet(place, t.messageText(m), pattern); ok {
+		if hit, ok := snippet(place, messageText(m, t.mask(s)), pattern); ok {
 			return hit, true
 		}
 	}

@@ -25,6 +25,8 @@ func TestMatch(t *testing.T) {
 		4: session("GET", "https://cdn.google.com/example.com.js", 304, "", ""),
 		5: session("GET", "http://example.com/big", 200, "application/problem+json", "connection reset"),
 	}
+	sessions[1].Answer = "mock"
+	sessions[4].Rules = []store.RuleUse{{Name: "Headers"}}
 	tests := []struct {
 		filter string
 		want   []int
@@ -46,6 +48,8 @@ func TestMatch(t *testing.T) {
 		{"type:json", []int{0, 5}},
 		{"error", []int{3, 5}},
 		{"-error", []int{0, 1, 2, 4}},
+		{"rule", []int{1, 4}},
+		{"-rule status:200", []int{0, 5}},
 		{"-status:200", []int{1, 2, 3, 4}}, // including the one without a status
 		{"-host:google.com -host:badexample.com method:GET", []int{0, 5}},
 		{"-js", []int{0, 1, 2, 3, 5}},

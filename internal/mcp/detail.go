@@ -56,23 +56,30 @@ func (t *tools) detail(s store.Session) string {
 		return out.String()
 	}
 	fmt.Fprintf(&out, "Request %d: %s\n", s.ID, outcome(s))
+	out.WriteString(describeRules(s))
 	if s.WebSocket != nil {
 		fmt.Fprintln(&out, describeWebSocket(s.WebSocket))
 	}
 	fmt.Fprintf(&out, "Started %s, took %s. %s.\n", s.Start.Format(time.RFC3339), s.Duration.Round(time.Millisecond), connection(s))
 
 	head := []string{s.Method + " " + s.URL + " " + s.Proto}
+	if s.AskedURL != "" {
+		head = append(head, "The client asked for: "+s.AskedURL)
+	}
 	if s.Error != "" {
 		head = append(head, "Error: "+s.Error)
+	}
+	for _, use := range s.Rules { // a name can come from a captured URL
+		head = append(head, strings.TrimSuffix("Rule: "+t.mask(s).Text(use.Name)+" - "+t.mask(s).Text(use.Note), " - "))
 	}
 	if s.WebSocket != nil && s.WebSocket.CloseReason != "" {
 		head = append(head, "Closed because: "+t.redactor.Text(s.WebSocket.CloseReason))
 	}
 	head = append(head, "", "Request headers:")
-	head = append(head, t.headerLines(s.RequestHeader)...)
+	head = append(head, headerLines(s.RequestHeader, t.mask(s))...)
 	if s.Status != 0 {
 		head = append(head, "", "Response headers:")
-		head = append(head, t.headerLines(s.ResponseHeader)...)
+		head = append(head, headerLines(s.ResponseHeader, t.mask(s))...)
 	}
 	out.WriteString(captured(strings.Join(head, "\n")))
 	if s.WebSocket != nil { // it has messages instead of bodies
@@ -87,7 +94,60 @@ func (t *tools) detail(s store.Session) string {
 	return out.String()
 }
 
+// describeRules warns that this is not what the program and the server would
+// have said to each other without trafficmcp.
+func describeRules(s store.Session) string {
+	var text string
+	switch summary.RuleMark(s) {
+	case "":
+	case "manual":
+		text = "The response is not real: the user has written it by hand at a breakpoint of trafficmcp. The server never saw this request.\n"
+	case summary.RuleChanged:
+		text = "Rules of trafficmcp took part in this exchange. The request is as the server got it, and the response as the client got it.\n"
+	default:
+		text = "The response is not real: a rule of trafficmcp gave it (" + s.Answer + "). The server never saw this request.\n"
+	}
+	text += describeBreakpoint(s.Breakpoint)
+	if s.Replay != nil && s.Replay.ByUser {
+		text += "The user sent this request from the web UI of trafficmcp, and no program did.\n"
+		if s.Replay.Of != 0 {
+			text += fmt.Sprintf("It is based on request %d.\n", s.Replay.Of)
+		}
+	} else if s.Replay != nil && s.Replay.Of != 0 {
+		text += fmt.Sprintf("This is a replay of request %d, and not from the program itself.\n", s.Replay.Of)
+	} else if s.Replay != nil {
+		text += "This is a replay, and not from the program itself.\n"
+	}
+	return text
+}
+
+func describeBreakpoint(at *store.Breakpoint) string {
+	if at == nil {
+		return ""
+	}
+	var text string
+	switch at.Edited {
+	case "":
+	case "both":
+		text = "The user has edited the request and the response at a breakpoint of trafficmcp.\n"
+	default:
+		text = "The user has edited the " + at.Edited + " at a breakpoint of trafficmcp.\n"
+	}
+	switch {
+	case at.Waits != "":
+		text += "The " + at.Waits + " waits at a breakpoint until the user lets it go on in the web UI of trafficmcp. You cannot do that; ask the user, and get this request again later.\n"
+	case at.Open:
+		text += "This exchange is not finished yet. Get it again later.\n"
+	default:
+		text += fmt.Sprintf("It waited at a breakpoint for %s, which the time below does not include.\n", at.Waited.Round(time.Millisecond))
+	}
+	return text
+}
+
 func outcome(s store.Session) string {
+	if s.Status == 0 && s.Breakpoint != nil && s.Breakpoint.Open {
+		return "no answer yet"
+	}
 	if s.Status == 0 {
 		return "failed, the server never answered"
 	}

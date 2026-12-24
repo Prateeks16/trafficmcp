@@ -14,6 +14,9 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
+	"github.com/Prateeks16/trafficmcp/internal/hosts"
+	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -22,6 +25,7 @@ type tunnels struct {
 	store    *store.Store
 	upstream *upstream
 	open     *atomic.Int64 // see Engine.Settle
+	rules    *rules.Set
 	listed   []string
 	active   sync.Map
 	noAuto   bool
@@ -36,6 +40,7 @@ type tunnels struct {
 func newTunnels(st *store.Store, patterns []string) *tunnels {
 	return &tunnels{
 		store: st, upstream: new(upstream), open: new(atomic.Int64), listed: patterns, now: time.Now,
+		rules:    rules.NewSet(redact.New(nil)),
 		verified: make(map[string]bool), autoUntil: make(map[string]time.Time),
 	}
 }
@@ -59,25 +64,9 @@ func Passthrough(path, list string) ([]string, error) {
 	return patterns, lines.Err()
 }
 
-func hostName(authority string) string {
-	host, _, err := net.SplitHostPort(authority)
-	if err != nil {
-		host = authority
-	}
-	return strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")
-}
-
-func matchHost(host, pattern string) bool {
-	pattern = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(pattern)), ".")
-	if suffix, ok := strings.CutPrefix(pattern, "*."); ok {
-		return suffix != "" && strings.HasSuffix(host, "."+suffix)
-	}
-	return pattern != "" && pattern == host
-}
-
 func (t *tunnels) reason(host string) string {
 	for _, pattern := range t.listed {
-		if matchHost(host, pattern) {
+		if hosts.Match(host, pattern) {
 			return "listed"
 		}
 	}
@@ -90,11 +79,22 @@ func (t *tunnels) reason(host string) string {
 	return ""
 }
 
+// passes is reason for a "host:port". An automatic passthrough would keep a rule
+// from answering, so that does not count while there is such a rule. The list of
+// the user counts always.
+func (t *tunnels) passes(authority string) string {
+	reason := t.reason(hosts.Name(authority))
+	if reason == "auto" && t.rules.MayDivert(authority) {
+		return ""
+	}
+	return reason
+}
+
 func (t *tunnels) handle(w http.ResponseWriter, r *http.Request) (bool, error) {
 	if r.Method != http.MethodConnect {
 		return true, nil
 	}
-	reason := t.reason(hostName(r.Host))
+	reason := t.passes(r.Host)
 	if reason == "" {
 		return true, nil
 	}
@@ -115,7 +115,7 @@ func (t *tunnels) relay(w http.ResponseWriter, r *http.Request, reason string) {
 	}()
 	address := r.Host
 	if _, _, err := net.SplitHostPort(address); err != nil {
-		address = net.JoinHostPort(hostName(address), "443")
+		address = net.JoinHostPort(hosts.Name(address), "443")
 	}
 	server, err := t.upstream.dial(r.Context(), address)
 	if err != nil {

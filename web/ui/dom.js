@@ -37,6 +37,7 @@ export function formatDuration(milliseconds) {
 
 // statusClass returns the CSS class that gives a status its colour.
 export function statusClass(row) {
+  if (row.unfinished) return 'status-waiting';
   if (row.failed) return 'status-failed';
   return `status-${Math.floor(row.status / 100)}xx`;
 }
@@ -44,6 +45,7 @@ export function statusClass(row) {
 // statusText marks a failed exchange in words. It can have a status too, if the
 // connection broke in the middle of the response.
 export function statusText(row) {
+  if (row.unfinished) return row.waits ? 'waiting' : 'under way'; // see breakpoints
   if (!row.failed) return String(row.status);
   return row.status ? `${row.status} failed` : 'failed';
 }
@@ -66,6 +68,26 @@ const phrases = {
   500: 'Internal Server Error', 501: 'Not Implemented', 502: 'Bad Gateway',
   503: 'Service Unavailable', 504: 'Gateway Timeout',
 };
+
+// ruleMarks returns small labels for what is not plain traffic: an answer that a
+// rule made up, a change by a rule, and a request that no program sent by itself.
+export function ruleMarks(row) {
+  const marks = [];
+  if (row.rule) {
+    const made = { mock: 'A rule answered this, not the server', file: 'A rule answered this with a file', block: 'A rule blocked this', manual: 'You answered this by hand, not the server' };
+    marks.push([row.rule === 'changed' ? 'rule' : row.rule, made[row.rule] ?? 'A rule changed this, delayed it or paused it']);
+  }
+  if (row.edited) {
+    marks.push(['edited', `You edited the ${row.edited === 'both' ? 'request and the response' : row.edited} at a breakpoint`]);
+  }
+  if (row.sent) marks.push(['sent', 'You sent this request from here']);
+  if (row.replay) marks.push(['replay', 'An agent sent this request again']);
+  return marks.map(([word, title]) => {
+    const mark = element('span', 'mark-word', word);
+    mark.title = title;
+    return mark;
+  });
+}
 
 // methodClass returns the CSS class that gives a method its colour.
 export function methodClass(method) {

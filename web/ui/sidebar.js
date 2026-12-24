@@ -49,6 +49,7 @@ export class Sidebar {
     this.count = 0;
     this.lastID = lastID;
     this.run = run;
+    this.unfinished = new Map(); // rows whose end is not known yet, by ID
     for (const row of rows) this.tally(row);
     for (const host of this.hosts.values()) host.open = open.get(host.name) ?? host.open;
     this.render();
@@ -59,14 +60,41 @@ export class Sidebar {
     if (row.id <= this.lastID) return;
     this.lastID = row.id;
     this.tally(row);
+    this.renderSoon();
+  }
+
+  // finish counts a row again that has waited at a breakpoint, now that its end
+  // is known. The user can also have changed where it goes.
+  finish(row) {
+    const old = this.unfinished.get(row.id);
+    if (!old || row.unfinished) return;
+    this.unfinished.delete(row.id);
+    this.untally(old);
+    this.tally(row);
+    this.renderSoon();
+  }
+
+  renderSoon() {
     this.timer ??= setTimeout(() => {
       this.timer = null;
       this.render();
     }, pause);
   }
 
+  // untally takes an unfinished row back. It has no status, so it is only in the
+  // counts of requests.
+  untally(row) {
+    this.count--;
+    const host = this.hosts.get(row.host);
+    const key = `${row.method} ${endpoint(row.path)}`;
+    host.endpoints.get(key).count--;
+    if (host.endpoints.get(key).count === 0) host.endpoints.delete(key);
+    if (--host.count === 0) this.hosts.delete(row.host);
+  }
+
   tally(row) {
     this.count++;
+    if (row.unfinished) this.unfinished.set(row.id, row);
     let host = this.hosts.get(row.host);
     if (!host) {
       const local = localHost.test(row.host);
@@ -82,6 +110,7 @@ export class Sidebar {
     }
     for (const each of [host, target]) {
       each.count++;
+      if (row.unfinished) continue;
       if (row.failed || row.status >= 500) each.server++;
       else if (row.status >= 400) each.client++;
     }

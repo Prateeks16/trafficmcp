@@ -222,6 +222,7 @@ kbd { font: 0.6875rem var(--mono); }
   cursor: pointer;
 }
 .segmented > button:hover, .segmented > :is([aria-selected="true"], [aria-pressed="true"]) { color: var(--label); }
+.views { --n: 3; }
 .window { --n: 4; }
 
 /* The bar at the top */
@@ -245,11 +246,31 @@ kbd { font: 0.6875rem var(--mono); }
 #connection.live::before { background: var(--live); } /* the capture is running */
 #connection.lost { color: var(--server-text); }
 
+/* What is different from usual, said at all times */
+.notice {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px 24px;
+  align-items: center;
+  min-height: 1.8125rem;
+  padding: 3px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--selected);
+  font-size: 0.75rem;
+}
+.notice strong { font-weight: 650; }
+.notice .link { padding: 2px; }
+
 .toast {
   position: fixed;
   bottom: 40px;
   left: 50%;
   z-index: 10;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: max-content;
   max-width: min(90vw, 64ch);
   padding: 9px 14px;
   border: 1px solid var(--line);
@@ -260,6 +281,7 @@ kbd { font: 0.6875rem var(--mono); }
   transform: translateX(-50%);
   animation: fade 160ms ease;
 }
+.toast .link { flex: none; }
 
 .work { position: relative; display: flex; flex: 1; min-height: 0; }
 .content { display: flex; flex: 1; flex-direction: column; min-width: 0; background: var(--pane); }
@@ -405,13 +427,27 @@ input::placeholder { color: var(--secondary); opacity: 1; }
 
 .status-2xx { color: var(--label); }
 .status-1xx, .status-3xx { color: var(--secondary); }
+.status-waiting { color: var(--label); font-weight: 600; }
 .status-4xx { color: var(--client-text); font-weight: 600; }
 .status-5xx, .status-failed { color: var(--server-text); font-weight: 600; }
 .quiet { color: var(--secondary); }
 
+/* A word such as "mock": this is not plain traffic. Grey, since nothing failed. */
+.mark-word {
+  display: inline-block;
+  margin-right: 7px;
+  padding: 0 5px;
+  border: 1px solid var(--tertiary);
+  border-radius: 4px;
+  color: var(--label);
+  font: 500 0.6875rem/1.35 var(--sans);
+}
+.row .mark-word { overflow: visible; } /* else it sits higher than the path */
+.badges .mark-word { align-self: center; margin: 0; }
+
 /* The Overview */
 
-body[data-view="overview"] #detail { display: none !important; }
+body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), body[data-view="rules"] .filterbar { display: none !important; }
 
 .overview { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
 .card { padding: 14px 16px 16px; }
@@ -554,6 +590,8 @@ body[data-view="overview"] #detail { display: none !important; }
 }
 .rows .row > .status-4xx::before { background: var(--client); }
 .rows .row > :is(.status-5xx, .status-failed)::before { background: var(--server); }
+/* No status yet: a ring, which only fills in when there is one. */
+.rows .row > .status-waiting::before { border: 1.5px solid var(--label); background: none; }
 .rows .row.fresh { animation: arrive 1.2s var(--ease); }
 @keyframes arrive { from { background-color: var(--fresh); } }
 
@@ -562,11 +600,36 @@ body[data-view="overview"] #detail { display: none !important; }
 .empty p { color: var(--secondary); }
 .empty pre { display: inline-block; margin: 12px 0 0; padding: 8px 12px; border-radius: 5px; background: var(--fill); font: 0.7812rem var(--mono); }
 
+/* A request that somebody writes, in the place of the details */
+
+.composer { display: flex; flex: 1.35 1 0; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); }
+.composer-head { gap: 6px; border-bottom: 1px solid var(--line); }
+.composer-head h2 { flex: 1; min-width: 0; overflow: hidden; font-size: 0.8125rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.composer-fields { display: grid; flex: 1; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; min-height: 0; padding: 10px 14px 4px; overflow: auto; }
+.composer-fields > .field-problem { grid-column: 1 / -1; margin: 0 0 8px; }
+.composer-half { display: flex; grid-row: 2; flex-direction: column; min-width: 0; min-height: 11rem; }
+.composer-half .field { flex: none; margin-bottom: 8px; }
+.composer-half .field-row { margin: 0; }
+.composer-half .field-row > .field:not(.short) { flex: 1; }
+.composer-half .field.short { width: 11ch; }
+/* The large fields take the height that is left. */
+.composer-half .grows, .composer-half .grows > label { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.composer-half .grows > label:has(> [hidden]) { flex: none; }
+.composer-half .grows textarea { flex: 1; min-height: 4.5rem; margin-top: 3px; resize: none; }
+.field [readonly] { color: var(--secondary); }
+
+/* The same form for what waits at a breakpoint */
+.waiting-about { flex: none; padding: 7px 14px 0; overflow-wrap: anywhere; }
+.waiting-request { flex: none; max-height: 40%; margin: 6px 14px 0; overflow: auto; font-size: 0.75rem; }
+.waiting-request summary { overflow: hidden; font: 0.75rem/1.6 var(--mono); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.waiting-request .text { margin: 6px 0 10px; color: var(--secondary); }
+
 /* One request beside its response */
 
 .detail {
   display: grid;
   flex: 1.35 1 0;
+  grid-template-rows: auto minmax(0, 1fr); /* the notes, and the two halves */
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   min-height: 0;
   border-top: 1px solid var(--line);
@@ -574,7 +637,8 @@ body[data-view="overview"] #detail { display: none !important; }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 @keyframes fade { from { opacity: 0; } }
-.half { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.detail-notes { grid-column: 1 / -1; margin: 0; padding: 6px 14px; border-bottom: 1px solid var(--line); font-size: 0.75rem; list-style: none; overflow-wrap: anywhere; }
+.half { display: flex; grid-row: 2; flex-direction: column; min-width: 0; min-height: 0; }
 .half + .half { border-left: 1px solid var(--line); }
 .half-head {
   display: flex;
@@ -611,6 +675,8 @@ body[data-view="overview"] #detail { display: none !important; }
 
 .panel { flex: 1; min-height: 0; padding: 10px 14px 18px; overflow: auto; }
 .panel:focus-visible { outline-offset: -2px; border-radius: 0; }
+.panel .badges { margin-bottom: 8px; }
+.panel-title { margin: 16px 0 6px; font-size: 0.75rem; font-weight: 650; }
 .note { color: var(--secondary); font-size: 0.75rem; }
 .panel .pairs + .note { margin-top: 12px; }
 .note.warning { margin-bottom: 10px; padding: 7px 10px; border-radius: 5px; background: var(--client-tint); color: var(--client-text); font-weight: 500; }
@@ -672,6 +738,66 @@ body[data-view="overview"] #detail { display: none !important; }
 .json-number, .json-boolean { color: var(--violet); }
 .json-more { margin: 4px 0 4px 2ch; padding: 2px 0; border: 0; background: none; font: 500 0.75rem var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
+/* The Rules: the list, and the form for one of them beside it */
+
+.rules { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.rules.editing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.rules-pane, .rules-pane form { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.rules-pane + .rules-pane { border-left: 1px solid var(--line); }
+.rules-head { gap: 6px; padding-left: 16px; border-bottom: 1px solid var(--line); }
+.rules-head h2 { flex: 1; font-size: 0.875rem; font-weight: 650; }
+.rules-scroll { flex: 1; min-height: 0; overflow: auto; }
+.rules-order { padding: 10px 16px 18px; }
+
+.rule-list { margin: 0; padding: 0; list-style: none; }
+.rule { display: flex; align-items: flex-start; gap: 4px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); }
+.rule:hover { background: var(--fill); }
+.rule[aria-current] { background: var(--selected); }
+.rule-open { flex: 1; min-width: 0; padding: 7px 8px 8px; border: 0; background: none; text-align: left; cursor: pointer; }
+.rule-open > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.rule-name strong { margin-right: 8px; font-weight: 500; overflow-wrap: anywhere; }
+.rule-when { font: 0.75rem/1.5 var(--mono); overflow-wrap: anywhere; }
+.rule-then { color: var(--secondary); font-size: 0.75rem; overflow-wrap: anywhere; }
+.rule.off :is(.rule-name, .rule-when) { color: var(--secondary); }
+.rule-tools { display: flex; padding-top: 5px; }
+.rule-tools .icon-button:disabled { opacity: 0.35; cursor: default; }
+
+/* On and off differ in the place of the knob, not only in the colour. */
+.switch { position: relative; flex: none; width: 28px; height: 16px; margin-top: 9px; padding: 0; border: 1px solid var(--tertiary); border-radius: 999px; background: none; cursor: pointer; }
+.switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--secondary); }
+.switch[aria-checked="true"] { border-color: var(--accent); background: var(--accent); }
+.switch[aria-checked="true"]::before { left: 14px; background: var(--on-accent); }
+.switch::after { content: ""; position: absolute; inset: -8px; } /* easier to hit */
+
+.rule-fields { padding: 14px 16px 24px; }
+.rule-fields h3 { margin: 20px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 0.8125rem; font-weight: 650; }
+.rule-fields .hint-text + .field-row, #rule-note { margin-bottom: 10px; }
+.hint-text { color: var(--secondary); font-size: 0.75rem; }
+.field { flex: 1; min-width: 0; margin-bottom: 12px; }
+.field-row { display: flex; gap: 12px; margin-top: 8px; }
+.field.short { flex: none; width: 15ch; }
+.field > label, .field-name, .replacement label { display: block; margin-bottom: 3px; font-size: 0.75rem; font-weight: 500; }
+.field :is(input, textarea, select) {
+  display: block;
+  width: 100%;
+  min-height: 1.875rem;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--pane);
+  color: var(--label);
+  font: inherit;
+  font-weight: 400;
+}
+.field :is(input, textarea).code { font: 0.75rem/1.55 var(--mono); }
+.field textarea { resize: vertical; }
+.field textarea::placeholder { color: var(--secondary); opacity: 1; }
+.field [aria-invalid] { border-color: var(--server); }
+.field-problem { margin-top: 4px; color: var(--server-text); font-size: 0.75rem; font-weight: 500; overflow-wrap: anywhere; }
+#rule-problem { margin: 0 0 12px; }
+.replacement { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: start; }
+.replacement .link { margin-top: 18px; }
+
 /* The bar at the bottom */
 
 .statusbar {
@@ -698,6 +824,10 @@ body[data-view="overview"] #detail { display: none !important; }
   .side { border-top: 1px solid var(--line); border-left: 0; }
 }
 @media (max-width: 900px) {
+  /* There is room for the list or the form, but not for both. */
+  .rules.editing { grid-template-columns: minmax(0, 1fr); }
+  .rules.editing > :first-child { display: none; }
+  .rules-pane + .rules-pane { border-left: 0; }
   .sidebar { position: absolute; top: 0; bottom: 0; left: 0; z-index: 6; width: min(20rem, 86vw); box-shadow: var(--shadow); }
 }
 @media (max-width: 640px) {
@@ -706,8 +836,19 @@ body[data-view="overview"] #detail { display: none !important; }
   .topbar:has(#connection.lost) .topbar-end { display: flex; grid-column: 1 / -1; justify-content: flex-start; }
   .actions, .keys, .hint { display: none; }
   .statusbar { justify-content: flex-end; }
-  .detail { flex: 2 1 0; grid-template-columns: minmax(0, 1fr); overflow: auto; }
-  .half { min-height: auto; }
+  .detail { flex: 2 1 0; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  .half { grid-row: auto; min-height: auto; }
+  .composer { flex: 3 1 0; }
+  .composer-head { flex-wrap: wrap; padding-block: 6px; }
+  .composer-head h2 { flex-basis: 100%; }
+  .composer-head .hint-text { flex: 1; }
+  .composer-fields { display: block; }
+  .composer-half { min-height: 0; }
+  .composer-half .grows textarea { flex: none; min-height: 8rem; }
+  .brand h1 { position: absolute; clip-path: inset(50%); } /* the icon is enough here */
+  .rule { flex-wrap: wrap; }
+  .replacement { grid-template-columns: 1fr; margin-bottom: 14px; }
+  .replacement .link { justify-self: start; margin: 0; }
   .half + .half { border-top: 1px solid var(--line); border-left: 0; }
   .panel { overflow: visible; }
   .verdict-card { flex-direction: column; align-items: stretch; }
@@ -729,7 +870,7 @@ body[data-view="overview"] #detail { display: none !important; }
   .host > :nth-child(5), .host > :nth-child(7) { display: none; }
 }
 @media (pointer: coarse) {
-  .problem, .host, .tree-item, .button, .tabs button, .segmented > button { min-height: 44px; }
+  .problem, .host, .tree-item, .button, .link, .tabs button, .segmented > button { min-height: 44px; }
   .icon-button, .twist, .scope button { width: 44px; height: 44px; }
 }
 

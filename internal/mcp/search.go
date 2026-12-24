@@ -74,12 +74,12 @@ func (t *tools) searchSession(s store.Session, pattern *regexp.Regexp) (string, 
 	if hit, ok := snippet("URL", s.URL, pattern); ok {
 		return hit, true
 	}
-	for _, line := range t.headerLines(s.RequestHeader) {
+	for _, line := range headerLines(s.RequestHeader, t.mask(s)) {
 		if hit, ok := snippet("request header", line, pattern); ok {
 			return hit, true
 		}
 	}
-	for _, line := range t.headerLines(s.ResponseHeader) {
+	for _, line := range headerLines(s.ResponseHeader, t.mask(s)) {
 		if hit, ok := snippet("response header", line, pattern); ok {
 			return hit, true
 		}
@@ -102,7 +102,7 @@ func (t *tools) searchBody(s store.Session, part string, pattern *regexp.Regexp)
 	if err != nil || !pattern.MatchString(decoded.Text) {
 		return "", false
 	}
-	return snippet(part+" body", t.redactor.Body(decoded.Text, decoded.MediaType), pattern)
+	return snippet(part+" body", t.mask(s).Body(decoded.Text, decoded.MediaType), pattern)
 }
 
 func snippet(place, text string, pattern *regexp.Regexp) (string, bool) {

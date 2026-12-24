@@ -27,38 +27,92 @@
 //	GET /api/stream?filter=F&since=N               new rows, as they arrive
 //	GET /api/har?filter=F&unmask=1                  export HAR (masked by default)
 //	POST /api/har                                  import a HAR request body
+//
+// The rules that change traffic (see package rules) are here:
+//
+//	GET /api/rules                    all rules in words, from top to bottom
+//	GET /api/rules/{id}               one rule as JSON
+//	POST /api/rules?at=N              add a rule on top, or bring one back to index N
+//	PUT /api/rules/{id}               replace a rule
+//	DELETE /api/rules/{id}            delete a rule, and return it
+//	POST /api/rules/{id}/move         {"to": 0} is the top
+//	POST /api/rules/{id}/switch       {"on": false}
+//	GET /api/rules/export             all rules as a file for -rules
+//	POST /api/rules/import            add the rules of such a file
+//	GET /api/sessions/{id}/mock       a rule that would mock this request
+//
+// The user can also send requests, through the proxy like those of any program:
+//
+//	GET /api/sessions/{id}/draft      a captured request, ready to be edited
+//	POST /api/send                    send one, wait, and return the new ID
+//
+// And they decide about what waits at a breakpoint, see package breakpoints:
+//
+//	GET  /api/paused                  the exchanges that have waited and are not finished
+//	GET  /api/paused/{id}             the request or response that waits, ready to be edited
+//	POST /api/paused/{id}             continue, edit, answer or drop it
+//	POST /api/paused/continue         let everything go on unchanged
+//
+// Those that change something want the Content-Type application/json. They
+// report a mistake as {"error": "...", "field": "match.path"}.
 package api
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
 
+	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 	"github.com/Prateeks16/trafficmcp/web"
 )
 
-// NewServer returns the server for the API and the web UI of this store. It
-// passes requests for /mcp on to mcpHandler.
-func NewServer(st *store.Store, mcpHandler http.Handler, mask *redact.Redactor) *http.Server {
+// Options configures a server. Store and MCP are required.
+type Options struct {
+	Store *store.Store
+	MCP   http.Handler     // answers the requests for /mcp
+	Mask  *redact.Redactor // hides secrets in HAR files
+	Rules *rules.Set
+
+	// Send sends a request through the proxy, and returns the ID of the new
+	// session. See engine.Engine.Replay.
+	Send func(context.Context, *http.Request, store.Replay) (uint64, error)
+
+	// Breakpoints has the exchanges that wait until the user lets them go on.
+	Breakpoints *breakpoints.List
+
+	// AgentsMayWrite says that agents have tools to change traffic. The page
+	// tells the user, and nothing here can change it.
+	AgentsMayWrite bool
+}
+
+// NewServer returns the server for the API and the web UI.
+func NewServer(opts Options) *http.Server {
 	return &http.Server{
-		Handler:           newHandlerWithMask(st, mcpHandler, mask),
+		Handler:           newHandler(opts),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 }
 
-func newHandler(st *store.Store, mcpHandler http.Handler) http.Handler {
-	return newHandlerWithMask(st, mcpHandler, redact.New(nil))
-}
-
-func newHandlerWithMask(st *store.Store, mcpHandler http.Handler, mask *redact.Redactor) http.Handler {
-	if mask == nil {
-		mask = redact.New(nil)
+func newHandler(opts Options) http.Handler {
+	if opts.Mask == nil {
+		opts.Mask = redact.New(nil)
 	}
+	if opts.Rules == nil {
+		opts.Rules = rules.NewSet(opts.Mask)
+	}
+	if opts.Breakpoints == nil {
+		opts.Breakpoints = breakpoints.NewList()
+	}
+	st := opts.Store
+	ruleAPI := &rulesAPI{store: st, set: opts.Rules, agentsMayWrite: opts.AgentsMayWrite}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/changes", func(w http.ResponseWriter, r *http.Request) {
 		serveChanges(w, r, st)
@@ -66,11 +120,48 @@ func newHandlerWithMask(st *store.Store, mcpHandler http.Handler, mask *redact.R
 	mux.HandleFunc("GET /api/requests/{id}", func(w http.ResponseWriter, r *http.Request) {
 		serveRequest(w, r, st)
 	})
-	newUI(st).register(mux)
-	registerHAR(mux, st, mask)
-	mux.Handle("/mcp", mcpHandler)
+	newUI(st, ruleAPI, opts.Breakpoints).register(mux)
+	ruleAPI.register(mux)
+	(&sendAPI{store: st, set: opts.Rules, send: opts.Send}).register(mux)
+	(&pausedAPI{list: opts.Breakpoints, set: opts.Rules}).register(mux)
+	registerHAR(mux, st, opts.Mask)
+	mux.Handle("/mcp", protectMCP(opts))
 	mux.Handle("/", web.Handler())
-	return protectBrowser(requireLocal(mux))
+	return protectBrowser(readRest(requireLocal(mux)))
+}
+
+// readRest reads what a handler has left of the body, before the answer goes
+// out. If the client wants to end the connection after it, Go would close it with
+// the body still unread. On Windows, that is an error for the client, which may
+// then never see the answer.
+func readRest(next http.Handler) http.Handler {
+	const most, patience = 256 << 10, time.Second
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := r.Body // a handler can put a limit around it
+		next.ServeHTTP(w, r)
+		if r.ContentLength != 0 {
+			// Go sets a new deadline for the next request.
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(patience))
+			io.CopyN(io.Discard, body, most)
+		}
+	})
+}
+
+// maxMCPUpload is enough for a tool call with the longest text that an agent can
+// send, even if JSON makes it some times longer.
+const maxMCPUpload = 8 << 20 // 8 MB
+
+// protectMCP keeps the pages of other programs on this machine away from the
+// tools that can change something.
+func protectMCP(opts Options) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if opts.AgentsMayWrite && !fromOwnPage(r) {
+			http.Error(w, "web pages cannot use the MCP server while agents may change traffic", http.StatusForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxMCPUpload)
+		opts.MCP.ServeHTTP(w, r)
+	})
 }
 
 // protectBrowser adds headers that limit what a page from this server can do.
@@ -96,10 +187,18 @@ func protectBrowser(next http.Handler) http.Handler {
 //
 // The Origin header gives away a script that calls us by our real address. Only
 // browsers send it, and it names the site that the script came from.
+//
+// The header loopback.AgentHeader gives away a request that an agent has sent
+// through this trafficmcp or another one. The tools for agents have limits, and a
+// request to here would have the rights of the user.
 func requireLocal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !loopback.IsLoopback(r.Host) {
 			http.Error(w, "the Host header must be localhost or a loopback address", http.StatusForbidden)
+			return
+		}
+		if r.Header.Get(loopback.AgentHeader) != "" {
+			http.Error(w, "agents can use only the MCP tools, and not send requests here", http.StatusForbidden)
 			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" && !isLocalOrigin(origin) {

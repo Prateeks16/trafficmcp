@@ -338,7 +338,7 @@ func TestUIRejectsWebsites(t *testing.T) {
 			req.Host = "127.0.0.1:8889"
 			change(req)
 			rec := httptest.NewRecorder()
-			newHandler(testStore(), http.NotFoundHandler()).ServeHTTP(rec, req)
+			newHandler(Options{Store: testStore(), MCP: http.NotFoundHandler()}).ServeHTTP(rec, req)
 			if rec.Code != http.StatusForbidden {
 				t.Errorf("GET %s with a foreign %s = %d, want 403", target, name, rec.Code)
 			}

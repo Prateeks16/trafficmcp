@@ -21,6 +21,22 @@
 //
 //	14 101 GET api.example.com/live 3.4KB 12.0s websocket messages=25 open
 //
+// If a rule had a part in it, that comes next: "rule" if it changed something, or
+// "rule=mock", "rule=file" and "rule=block" if it gave the answer itself, and no
+// server has seen the request. "replay=12" is for a request that an agent has
+// sent again, with the ID of the original. "sent=12" is for one that the user has
+// sent from the web UI, or only "sent" if it has no original:
+//
+//	15 500 GET api.example.com/v1/users 17B 1ms json rule=mock
+//
+// "rule=manual" means that the user has written the answer by hand, at a
+// breakpoint. "edited=request", "edited=response" or "edited=both" is for what
+// they have changed there. While an exchange waits, it has "waiting=request" or
+// "waiting=response", and after that "unfinished" until its end is known. DURATION
+// is without the time that it waited:
+//
+//	16 - POST api.example.com/v1/orders 0B 2ms - rule waiting=request
+//
 // A failed exchange has one more column at the end. It holds the reason in
 // double quotes, cut to 120 characters:
 //
@@ -67,11 +83,51 @@ func Line(s store.Session) string {
 			line += " imported"
 		}
 	}
+	switch mark := RuleMark(s); mark {
+	case "":
+	case RuleChanged:
+		line += " rule"
+	default:
+		line += " rule=" + mark
+	}
+	if s.Replay != nil {
+		word := " replay"
+		if s.Replay.ByUser {
+			word = " sent"
+		}
+		line += word
+		if s.Replay.Of != 0 { // unknown for an imported one
+			line += fmt.Sprintf("=%d", s.Replay.Of)
+		}
+	}
+	if at := s.Breakpoint; at != nil {
+		if at.Edited != "" {
+			line += " edited=" + at.Edited
+		}
+		if at.Waits != "" {
+			line += " waiting=" + at.Waits
+		} else if at.Open {
+			line += " unfinished"
+		}
+	}
 	if s.Error != "" {
 		// %q also escapes newlines, which keeps the summary on one line.
 		line += fmt.Sprintf(" error=%q", shorten(s.Error))
 	}
 	return line
+}
+
+// RuleChanged is the RuleMark of an exchange that a rule took part in, while the
+// server gave the answer.
+const RuleChanged = "changed"
+
+// RuleMark says in one word what rules did: mock, file, block or changed. It is
+// "" if there was no rule.
+func RuleMark(s store.Session) string {
+	if len(s.Rules) > 0 {
+		return cmp.Or(s.Answer, RuleChanged)
+	}
+	return s.Answer
 }
 
 func status(code int) string {

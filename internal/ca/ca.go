@@ -67,26 +67,47 @@ func Open(dir string) (*CA, error) {
 	}
 	keyPath, certPath := filepath.Join(dir, keyFile), filepath.Join(dir, certFile)
 
-	haveKey, err := exists(keyPath)
+	// The key is written first. So whoever finds a certificate also finds a key.
+	haveCert, err := exists(certPath)
 	if err != nil {
 		return nil, err
 	}
-	haveCert, err := exists(certPath)
+	haveKey, err := exists(keyPath)
 	if err != nil {
 		return nil, err
 	}
 
 	switch {
 	case haveKey && !haveCert:
+		if made, err := loadSoon(dir, keyPath, certPath); err == nil {
+			return made, nil
+		}
 		return nil, incomplete(certPath, keyPath)
 	case haveCert && !haveKey:
 		return nil, incomplete(keyPath, certPath)
 	case !haveKey && !haveCert:
-		if err := createRoot(keyPath, certPath, time.Now()); err != nil {
+		err := createRoot(keyPath, certPath, time.Now())
+		if errors.Is(err, fs.ErrExist) {
+			return loadSoon(dir, keyPath, certPath)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("create the CA: %w", err)
 		}
 	}
-	return load(dir, keyPath, certPath)
+	// Both files can be there while the certificate is only half written.
+	return loadSoon(dir, keyPath, certPath)
+}
+
+// loadSoon is for a second trafficmcp that starts in the same moment as the first
+// one ever: that one is still writing its CA, and both have to use the same.
+func loadSoon(dir, keyPath, certPath string) (made *CA, err error) {
+	for range 50 {
+		if made, err = load(dir, keyPath, certPath); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return made, err
 }
 
 func incomplete(missing, present string) error {

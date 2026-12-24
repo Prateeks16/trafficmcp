@@ -1,7 +1,11 @@
 // Package har reads and writes HTTP Archive 1.2 files.
 package har
 
-import "time"
+import (
+	"time"
+
+	"github.com/Prateeks16/trafficmcp/internal/store"
+)
 
 type Log struct {
 	Version string  `json:"version"`
@@ -25,6 +29,16 @@ type Entry struct {
 	Connection   string    `json:"connection,omitempty"`
 	Error        string    `json:"_error,omitempty"`
 	TunnelReason string    `json:"_tunnelReason,omitempty"`
+
+	// What rules did to this exchange, see store.Session.
+	Rules    []store.RuleUse `json:"_rules,omitempty"`
+	Answer   string          `json:"_answer,omitempty"` // mock, file, block or manual
+	AskedURL string          `json:"_askedURL,omitempty"`
+	Replay   bool            `json:"_replay,omitempty"` // sent again by an agent
+	Sent     bool            `json:"_sent,omitempty"`   // sent by the user from the web UI
+	Edited   string          `json:"_edited,omitempty"` // by the user at a breakpoint: request, response or both
+	Paused   bool            `json:"_paused,omitempty"` // it waited at a breakpoint, for as long as timings.blocked
+	Server   string          `json:"_server,omitempty"`
 
 	// These two are what Chrome writes for a WebSocket connection.
 	ResourceType string             `json:"_resourceType,omitempty"`

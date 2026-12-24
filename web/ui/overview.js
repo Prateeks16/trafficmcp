@@ -5,7 +5,7 @@
 // Everything is worked out in the page, from the rows that the table already
 // holds, so it needs nothing more from the server.
 
-import { element, formatDuration, methodClass } from './dom.js';
+import { element, formatDuration, methodClass, ruleMarks } from './dom.js';
 import { endpoint, pathOnly } from './scope.js';
 
 const slices = 60; // columns of the timeline
@@ -122,14 +122,14 @@ export class Overview {
       const button = element('button', 'problem', [
         element('span', group.failed ? 'status-failed' : `status-${Math.floor(group.status / 100)}xx`, group.label),
         element('span', `method ${methodClass(group.method)}`, group.method),
-        element('span', 'endpoint', [group.host, element('span', 'dim', group.path)]),
+        element('span', 'endpoint', [...ruleMarks({ rule: group.made }), group.host, element('span', 'dim', group.path)]),
         element('span', 'number', String(group.count)),
         element('span', 'number dim', ago(group.last, now)),
       ]);
       button.type = 'button';
       button.title = `Show these ${group.count} requests in the log, with the newest one open`;
       button.setAttribute('aria-label',
-        `${group.label} ${group.method} ${group.host}${group.path}, ${group.count} times, last ${ago(group.last, now)} ago`);
+        `${group.label}${group.made ? `, made by a rule (${group.made})` : ''} ${group.method} ${group.host}${group.path}, ${group.count} times, last ${ago(group.last, now)} ago`);
       button.addEventListener('click', () => this.onOpenGroup(group));
       return element('li', '', [button]);
     }));
@@ -256,7 +256,8 @@ function summarize(rows, windowMS, now) {
   for (const row of rows) {
     const known = row.start_ms > 0;
     if (windowMS && (!known || row.start_ms < from)) continue;
-    if (row.tunnel_reason) continue; // a tunnel has no status to count
+    // A tunnel has no status to count, and what waits at a breakpoint not yet.
+    if (row.tunnel_reason || row.unfinished) continue;
 
     stats.count++;
     const kind = row.failed || row.status >= 500 ? 'server' : row.status >= 400 ? 'client' : 'ok';
@@ -299,11 +300,13 @@ function summarize(rows, windowMS, now) {
     if (kind === 'ok') continue;
     const path = endpoint(row.path);
     const label = row.failed ? (row.status ? `${row.status} failed` : 'failed') : String(row.status);
-    const key = `${label} ${row.method} ${row.host}${path}`;
+    // A failure that a rule made up is no problem of the server.
+    const made = row.rule === 'changed' ? '' : row.rule ?? '';
+    const key = `${label} ${made} ${row.method} ${row.host}${path}`;
     let group = groups.get(key);
     if (!group) {
       group = {
-        label, status: row.status, failed: row.failed, method: row.method, host: row.host, path,
+        label, made, status: row.status, failed: row.failed, method: row.method, host: row.host, path,
         count: 0, first: Infinity, last: 0, newestID: 0, severe: kind === 'server',
       };
       groups.set(key, group);

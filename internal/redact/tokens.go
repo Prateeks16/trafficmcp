@@ -29,15 +29,15 @@ var tokenPatterns = []*regexp.Regexp{
 }
 
 // maskTokens masks every known kind of token in a text.
-func maskTokens(text string) string {
+func (r *Redactor) maskTokens(text string) string {
 	for _, pattern := range tokenPatterns {
-		text = maskMatches(text, pattern)
+		text = maskMatches(text, pattern, r.mask)
 	}
 	return text
 }
 
 // maskMatches masks the first group of every match and keeps the rest.
-func maskMatches(text string, pattern *regexp.Regexp) string {
+func maskMatches(text string, pattern *regexp.Regexp, mask func(string) string) string {
 	matches := pattern.FindAllStringSubmatchIndex(text, -1)
 	if matches == nil {
 		return text

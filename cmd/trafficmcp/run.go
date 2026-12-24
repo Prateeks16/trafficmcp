@@ -19,12 +19,14 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Prateeks16/trafficmcp/internal/api"
+	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
 	"github.com/Prateeks16/trafficmcp/internal/ca"
 	"github.com/Prateeks16/trafficmcp/internal/engine"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
 	"github.com/Prateeks16/trafficmcp/internal/mcp"
 	"github.com/Prateeks16/trafficmcp/internal/osint"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/shell"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
@@ -41,12 +43,15 @@ type settings struct {
 	noAutoPassthrough  bool
 	upstream           string
 	upstreamBypass     string
+	rules              string
+	allowChanges       bool
 }
 
 func (s *settings) register(flags *flag.FlagSet) {
 	flags.StringVar(&s.listen, "listen", defaultListen, "`address` of the proxy, on this machine only")
 	flags.StringVar(&s.api, "api", defaultAPI, "`address` of the web UI, the API and the MCP server, on this machine only")
 	flags.BoolVar(&s.systemProxy, "system-proxy", false, "make browsers and other programs of this user use the proxy, until trafficmcp ends")
+	flags.BoolVar(&s.allowChanges, "allow-changes", false, "give agents tools that change traffic: mock and change responses, and send captured requests again")
 	s.registerCapture(flags)
 	s.registerOutput(flags)
 }
@@ -66,6 +71,7 @@ func (s *settings) registerCapture(flags *flag.FlagSet) {
 	flags.StringVar(&s.passthrough, "passthrough", "", "comma-separated hosts or *.domain patterns to tunnel")
 	flags.StringVar(&s.upstream, "upstream", "", "send everything through another proxy at this `address`, http://user:password@host:port; the variable "+upstreamVariable+" does the same, and keeps the password out of the command line")
 	flags.StringVar(&s.upstreamBypass, "upstream-bypass", "", "comma-separated hosts or *.domain patterns to reach without the upstream proxy")
+	flags.StringVar(&s.rules, "rules", "", "start with the rules in this `file`, as the web UI exports them")
 	flags.BoolVar(&s.noAutoPassthrough, "no-auto-passthrough", false, "keep trying to decrypt hosts after a client rejects TLS")
 }
 
@@ -130,6 +136,8 @@ type capture struct {
 	sessions           *store.Store
 	proxy              *engine.Engine
 	proxyListener      net.Listener
+	rules              *rules.Set
+	breakpoints        *breakpoints.List
 	ca                 *ca.CA
 	restoreMemoryLimit func()
 }
@@ -137,6 +145,13 @@ type capture struct {
 // newCapture prepares the proxy and opens its port.
 func newCapture(s settings) (result *capture, err error) {
 	engine.SetVerbose(s.verbose)
+	// First, so that a mistake in the file stops us before anything has started.
+	ruleSet := rules.NewSet(redact.New(s.unmask))
+	if s.rules != "" {
+		if err := ruleSet.Load(s.rules); err != nil {
+			return nil, fmt.Errorf("-rules: %w", err)
+		}
+	}
 	authority, err := openCA()
 	if err != nil {
 		return nil, err
@@ -166,9 +181,11 @@ func newCapture(s settings) (result *capture, err error) {
 			sessions.Close()
 		}
 	}()
+	paused := breakpoints.NewList() // newApp opens it, together with the web UI
 	proxy, err := engine.New(engine.Options{
 		CA: authority, Store: sessions, Passthrough: patterns, NoAutoPassthrough: s.noAutoPassthrough,
-		Upstream: upstream, UpstreamBypass: strings.Split(s.upstreamBypass, ","),
+		Upstream: upstream, UpstreamBypass: strings.Split(s.upstreamBypass, ","), Rules: ruleSet,
+		Breakpoints: paused,
 	})
 	if err != nil {
 		return nil, err
@@ -190,6 +207,8 @@ func newCapture(s settings) (result *capture, err error) {
 		sessions:           sessions,
 		proxy:              proxy,
 		proxyListener:      proxyListener,
+		rules:              ruleSet,
+		breakpoints:        paused,
 		ca:                 authority,
 		restoreMemoryLimit: setMemoryLimit(maxMemory),
 	}, nil
@@ -208,6 +227,8 @@ type app struct {
 	api         *http.Server
 	apiListener net.Listener
 	mcp         *sdk.Server
+
+	agentsMayWrite bool // see -allow-changes
 }
 
 // newApp prepares the proxy and servers. It owns apiListener even if setup fails.
@@ -217,18 +238,29 @@ func newApp(s settings, apiListener net.Listener) (*app, error) {
 		apiListener.Close()
 		return nil, err
 	}
+	proxy.rules.Reserve(proxy.proxyListener.Addr().String(), apiListener.Addr().String())
+	proxy.proxy.Protect(apiListener.Addr())
+	proxy.breakpoints.Open()
 	mask := redact.New(s.unmask)
 	mcpServer := mcp.NewServer(mcp.Options{
 		Source:   proxy.sessions,
 		Redactor: mask,
 		ProxyURL: "http://" + proxy.proxyListener.Addr().String(),
 		CertPath: proxy.ca.CertPath(),
+
+		AllowChanges: s.allowChanges,
+		Rules:        proxy.rules,
+		Replay:       proxy.proxy.Replay,
 	})
 	return &app{
-		capture:     proxy,
-		api:         api.NewServer(proxy.sessions, mcp.NewHTTPHandler(mcpServer), mask),
-		apiListener: apiListener,
-		mcp:         mcpServer,
+		capture: proxy,
+		api: api.NewServer(api.Options{
+			Store: proxy.sessions, MCP: mcp.NewHTTPHandler(mcpServer), Mask: mask,
+			Rules: proxy.rules, Send: proxy.proxy.Replay, Breakpoints: proxy.breakpoints, AgentsMayWrite: s.allowChanges,
+		}),
+		apiListener:    apiListener,
+		mcp:            mcpServer,
+		agentsMayWrite: s.allowChanges,
 	}, nil
 }
 
@@ -248,6 +280,12 @@ func (a *app) printAddresses(out io.Writer) {
 	fmt.Fprintf(out, "API:            http://%s/api/changes\n", a.apiListener.Addr())
 	fmt.Fprintf(out, "MCP server:     http://%s/mcp\n", a.apiListener.Addr())
 	fmt.Fprintf(out, "CA certificate: %s\n", a.ca.CertPath())
+	if active, _, _ := a.rules.Changes(); active > 0 {
+		fmt.Fprintf(out, "Rules:          %d on, see the web UI\n", active)
+	}
+	if a.agentsMayWrite {
+		fmt.Fprintln(out, "Agents:         can change traffic and send captured requests again (-allow-changes)")
+	}
 }
 
 // trusted reports whether the system trusts our CA. If it cannot tell, the

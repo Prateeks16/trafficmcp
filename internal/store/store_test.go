@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Prateeks16/trafficmcp/internal/redact"
 )
 
 func ids(sessions []Session) []uint64 {
@@ -125,6 +128,17 @@ func TestSizeCapDropsOldest(t *testing.T) {
 	}
 }
 
+// Secrets of a replay can be larger than its bodies.
+func TestSecretsCountTowardTheCap(t *testing.T) {
+	st := New(1000)
+	for range 3 {
+		st.Add(Session{Replay: &Replay{Secrets: redact.NewSecrets([]string{strings.Repeat("a", 400)})}})
+	}
+	if got := ids(st.Since(0)); len(got) != 1 {
+		t.Errorf("IDs = %v, want only the last one", got)
+	}
+}
+
 // Run with -race: the race detector is what gives this test its value.
 func TestConcurrentUse(t *testing.T) {
 	const writers, each = 20, 50
@@ -202,4 +216,23 @@ func TestWaitStopsWithContext(t *testing.T) {
 			t.Errorf("Wait = %v after %v, want a deadline error after 1m", err, time.Since(start))
 		}
 	})
+}
+
+func TestReplace(t *testing.T) {
+	st := New(100)
+	id := st.Add(Session{URL: "waits", RequestBody: make([]byte, 10)})
+	st.Add(Session{RequestBody: make([]byte, 20)})
+	if !st.Replace(id, Session{URL: "done", RequestBody: make([]byte, 30)}) {
+		t.Fatal("not replaced")
+	}
+	if s, _ := st.Get(id); s.URL != "done" || s.ID != id || st.LastID() != 2 {
+		t.Errorf("got %+v", s)
+	}
+	if memory, _ := st.Usage(); memory != 50 {
+		t.Errorf("memory = %d", memory)
+	}
+	st.Replace(id, Session{RequestBody: make([]byte, 90)}) // too much, so the oldest goes
+	if memory, _ := st.Usage(); memory != 20 || st.Replace(id, Session{}) || st.Replace(3, Session{}) {
+		t.Errorf("memory = %d", memory)
+	}
 }

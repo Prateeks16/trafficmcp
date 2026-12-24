@@ -73,6 +73,36 @@ func TestLine(t *testing.T) {
 			`15 200 GET a/b_c_d 0B 0ms ht_ml error="one\ntwo"`,
 		},
 		{
+			"answered by a rule",
+			store.Session{ID: 15, Status: 500, Method: "GET", URL: "http://a/", Rules: []store.RuleUse{{Name: "x"}}, Answer: "mock"},
+			"15 500 GET a/ 0B 0ms - rule=mock",
+		},
+		{
+			"a replay that a rule changed, and that failed",
+			store.Session{ID: 16, Method: "GET", URL: "http://a/", Rules: []store.RuleUse{{Name: "x"}}, Replay: &store.Replay{Of: 12}, Error: "reset"},
+			`16 - GET a/ 0B 0ms - rule replay=12 error="reset"`,
+		},
+		{
+			"an imported replay",
+			store.Session{ID: 17, Status: 200, Method: "GET", URL: "http://a/", Imported: true, Replay: &store.Replay{}},
+			"17 200 GET a/ 0B 0ms imported replay",
+		},
+		{
+			"sent by the user",
+			store.Session{ID: 18, Status: 200, Method: "GET", URL: "http://a/", Replay: &store.Replay{Of: 12, ByUser: true}},
+			"18 200 GET a/ 0B 0ms - sent=12",
+		},
+		{
+			"waits at a breakpoint",
+			store.Session{ID: 19, Method: "GET", URL: "http://a/", Breakpoint: &store.Breakpoint{Waits: "request", Open: true}},
+			"19 - GET a/ 0B 0ms - waiting=request",
+		},
+		{
+			"goes on after an edit",
+			store.Session{ID: 19, Method: "GET", URL: "http://a/", Breakpoint: &store.Breakpoint{Open: true, Edited: "request"}},
+			"19 - GET a/ 0B 0ms - edited=request unfinished",
+		},
+		{
 			"long URL is cut",
 			store.Session{ID: 16, Status: 200, Method: "GET", URL: "http://" + strings.Repeat("é", 121)},
 			"16 200 GET " + strings.Repeat("é", 117) + "... 0B 0ms -",

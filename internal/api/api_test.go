@@ -32,7 +32,7 @@ func get(st *store.Store, host, target string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("GET", target, nil)
 	req.Host = host
 	rec := httptest.NewRecorder()
-	newHandler(st, http.NotFoundHandler()).ServeHTTP(rec, req)
+	newHandler(Options{Store: st, MCP: http.NotFoundHandler()}).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -183,7 +183,7 @@ func TestOrigin(t *testing.T) {
 			req.Header.Set("Origin", tt.origin)
 		}
 		rec := httptest.NewRecorder()
-		newHandler(testStore(), mcpHandler).ServeHTTP(rec, req)
+		newHandler(Options{Store: testStore(), MCP: mcpHandler}).ServeHTTP(rec, req)
 		if rec.Code != tt.want {
 			t.Errorf("Origin %q = %d, want %d", tt.origin, rec.Code, tt.want)
 		}

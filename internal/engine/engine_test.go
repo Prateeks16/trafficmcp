@@ -372,10 +372,11 @@ func TestSharedClientIsTuned(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close()
-	_, transport, err := sharedClient(engine.proxy)
+	client, err := attackerField[*http.Client](engine.proxy, "client")
 	if err != nil {
 		t.Fatal(err)
 	}
+	transport := client.Transport.(*sharedTransport).everybody.(*http.Transport)
 	if transport.MaxIdleConnsPerHost != keepIdlePerServer {
 		t.Errorf("MaxIdleConnsPerHost = %d, want %d", transport.MaxIdleConnsPerHost, keepIdlePerServer)
 	}
