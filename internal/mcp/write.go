@@ -133,10 +133,10 @@ func (t *tools) newMock(args mockArgs) (rules.Rule, error) {
 		return rules.Rule{}, err
 	}
 	if t.repeatsSecrets(s, rule.Actions.Mock) {
-		return rules.Rule{}, fmt.Errorf("the response of the replay %d has a secret at a place where it is masked only as long as this is a replay, so it cannot be used for a mock; use the original request, or write the mock with host, path and body", args.ID)
+		return rules.Rule{}, fmt.Errorf("the response of request %d repeats a secret of its request at a place where only this exchange masks it, so it cannot be used for a mock; write the mock with host, path and body", args.ID)
 	}
 	// Rules of agents see the masked path, see rules.Active.
-	rule.Match.Path = t.redactor.Text(rule.Match.Path)
+	rule.Match.Path = t.mask(s).Text(rule.Match.Path)
 	return rule, nil
 }
 
@@ -147,12 +147,12 @@ func (t *tools) original(id uint64) (store.Session, error) {
 		return store.Session{}, err
 	}
 	s, _ := t.source.Get(id)
-	return s, nil
+	return t.withSecrets(s), nil
 }
 
-// repeatsSecrets reports whether a mock has secrets that are masked only as long
-// as they are in the answer to a replay, see mask. As a mock, they would turn up
-// in other sessions. Secrets that every session masks are no problem.
+// repeatsSecrets reports whether a mock has secrets that are masked only in the
+// session that it comes from, see mask. As a mock, they would turn up in other
+// sessions. Secrets that every session masks are no problem.
 func (t *tools) repeatsSecrets(s store.Session, mock *rules.Mock) bool {
 	mask := t.mask(s)
 	if mask == t.redactor {

@@ -19,6 +19,7 @@ const maxText = 1 << 20 // 1 MB
 // detailJSON is everything about one session.
 type detailJSON struct {
 	rowJSON            // its fields stand next to the ones below
+	PID      int       `json:"pid,omitempty"` // of the process
 	URL      string    `json:"url"`
 	Proto    string    `json:"proto"`
 	Start    time.Time `json:"start"`
@@ -27,6 +28,7 @@ type detailJSON struct {
 	Response *partJSON `json:"response,omitempty"` // missing if the server never answered
 
 	WebSocket *webSocketJSON `json:"websocket,omitempty"`
+	ModelCall *modelJSON     `json:"model_call,omitempty"` // only for a call to a language model
 
 	rulesJSON
 }
@@ -59,12 +61,15 @@ func (u *ui) serveDetail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, newDetail(s))
+	detail := newDetail(s)
+	detail.ModelCall = u.newModelJSON(s)
+	writeJSON(w, detail)
 }
 
 func newDetail(s store.Session) detailJSON {
 	out := detailJSON{
 		rowJSON: newRow(s),
+		PID:     s.Sender.Process().PID,
 		URL:     s.URL,
 		Proto:   s.Proto,
 		Start:   s.Start,

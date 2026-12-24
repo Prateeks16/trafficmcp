@@ -5,6 +5,7 @@ import { loadCurl, loadDetail } from './api.js';
 import { bodyView } from './body.js';
 import { element, formatDuration, formatSize, methodClass, ruleMarks, statusClass, statusPhrase, statusText } from './dom.js';
 import { addMessages, follow, messagesView } from './messages.js';
+import { conversationView, replyView } from './model.js';
 
 export class Detail {
   // onUpdate gets the new row of an open WebSocket connection when it changes.
@@ -25,6 +26,7 @@ export class Detail {
     this.loading = null; // stops the request that is under way
 
     this.request = new Side(pane.querySelector('#request-side'), 'headers', {
+      model: (data) => conversationView(data.model_call),
       body: (data) => bodyView(this.id, 'request', data.request.body),
       headers: (data) => headersView(data.request.headers),
       query: (data) => queryView(data.url),
@@ -32,6 +34,7 @@ export class Detail {
     });
     this.original = null; // the exchange that the request in view repeats
     this.response = new Side(pane.querySelector('#response-side'), 'body', {
+      model: (data) => data.response ? replyView(data.model_call) : [noAnswer(data)],
       body: (data) => data.response ? bodyView(this.id, 'response', data.response.body) : [noAnswer(data)],
       messages: (data) => messagesView(data.websocket),
       headers: (data) => data.response ? headersView(data.response.headers) : [noAnswer(data)],
@@ -160,6 +163,7 @@ export class Detail {
         : badge(formatDuration(data.duration_ms), 'Time from the request to the end of the response'),
       ...(data.waited_ms ? [badge(`+ ${formatDuration(data.waited_ms)} waiting`, 'Time at a breakpoint, not counted in the time before it')] : []),
       badge(formatSize(data.response_size), receivedTitle(data)),
+      ...(data.process && !data.sent && !data.replay ? [badge(data.process, processTitle(data))] : []),
       ...ruleMarks(data),
     );
   }
@@ -228,16 +232,18 @@ export class Detail {
 
 // Side is one half of the pane, with its own tabs. The open tab stays the same
 // when another request is selected.
-class Side {
+export class Side {
   constructor(root, tab, views) {
     this.panel = root.querySelector('[role=tabpanel]');
     this.list = root.querySelector('[role=tablist]');
     this.tabs = [...root.querySelectorAll('[role=tab]')];
     this.tab = tab;
+    this.tabBefore = tab; // the one to go back to from Model
+    this.wantsModel = true;
     this.views = views;
     this.data = null;
     for (const each of this.tabs) {
-      each.addEventListener('click', () => this.open(each.dataset.tab));
+      each.addEventListener('click', () => this.pick(each.dataset.tab));
       each.addEventListener('keydown', (event) => this.move(event));
     }
     this.markTab();
@@ -247,6 +253,7 @@ class Side {
   show(data, counts) {
     this.data = data;
     this.list.hidden = false;
+    this.useModel(Boolean(data.model_call));
     this.useMessages(Boolean(data.websocket));
     this.useOriginal(data.replay_of);
     for (const each of this.tabs) {
@@ -255,6 +262,18 @@ class Side {
     }
     this.countMessages();
     this.render();
+  }
+
+  // useModel shows the first tab for a call to a language model, and opens it,
+  // unless the user has picked another tab on such a call.
+  useModel(yes) {
+    this.tabs.find((each) => each.dataset.tab === 'model').hidden = !yes;
+    if (yes && this.wantsModel && this.tab !== 'model') {
+      this.tabBefore = this.tab;
+      this.tab = 'model';
+    }
+    if (!yes && this.tab === 'model') this.tab = this.tabBefore;
+    this.markTab();
   }
 
   // useMessages swaps two tabs: a WebSocket connection has messages where other
@@ -304,6 +323,13 @@ class Side {
     this.panel.replaceChildren(...content);
   }
 
+  // pick opens a tab because the user wants it.
+  pick(tab) {
+    if (this.data?.model_call) this.wantsModel = tab === 'model';
+    if (tab !== 'model') this.tabBefore = tab;
+    this.open(tab);
+  }
+
   open(tab) {
     this.tab = tab;
     this.markTab();
@@ -317,7 +343,7 @@ class Side {
     const tabs = this.tabs.filter((each) => !each.hidden);
     const next = (tabs.indexOf(event.currentTarget) + step) % tabs.length;
     const tab = tabs.at(next); // at(-1) is the last one
-    this.open(tab.dataset.tab);
+    this.pick(tab.dataset.tab);
     tab.focus();
   }
 
@@ -393,6 +419,11 @@ function receivedTitle(data) {
   return data.websocket ? 'Size of all messages received' : 'Size of the response body';
 }
 
+function processTitle({ process, pid }) {
+  if (process === 'phone') return 'An Android phone sent this request';
+  return `The program that sent this request${pid ? `, PID ${pid}` : ''}`;
+}
+
 function noAnswer(data) {
   if (data.unfinished) return element('p', 'note', 'There is no answer yet.');
   return element('p', 'note', 'The server never answered.');
@@ -428,6 +459,7 @@ function timingView(data) {
     ...(data.waited_ms ? [['Waited', `${formatDuration(data.waited_ms)} at a breakpoint, not counted above`]] : []),
     [up, formatSize(data.request_size)],
     [down, formatSize(data.response_size)],
+    ['Sent by', data.process ? data.process + (data.pid ? ` (PID ${data.pid})` : '') : 'not known'],
     ['Protocol', data.proto || 'unknown'],
     ['Connection', connection(data)],
   ];

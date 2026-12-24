@@ -56,6 +56,9 @@ the web UI, or load a file with -rules. They can also pause a request until you
 have edited it there. With -allow-changes on "start" or "mcp", agents can make
 rules too, and send captured requests again.
 
+Calls to language models show as conversations, with their tokens and about what
+they cost at list prices. The flag -prices loads other prices from a file.
+
 Run "trafficmcp <command> -h" to see the flags of a command.
 `
 
@@ -272,6 +275,9 @@ func printIgnored(out io.Writer, s settings) {
 	}
 	if s.allowChanges {
 		fmt.Fprintln(out, "-allow-changes has no effect here. Whether agents can change traffic depends on how that trafficmcp was started.")
+	}
+	if s.prices != "" {
+		fmt.Fprintln(out, "-prices has no effect here. Stop that trafficmcp, and start it with this flag.")
 	}
 	if s.upstream != "" {
 		fmt.Fprintln(out, "-upstream has no effect here. Stop that trafficmcp, and start it with this flag.")

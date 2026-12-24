@@ -11,6 +11,7 @@ import (
 	"github.com/Prateeks16/trafficmcp/internal/body"
 	"github.com/Prateeks16/trafficmcp/internal/filter"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/secrets"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 )
@@ -33,24 +34,27 @@ func captured(text string) string {
 	return beginCaptured + "\n" + strings.TrimSuffix(text, "\n") + "\n" + endCaptured + "\n"
 }
 
-// safe returns the session with the secrets in its URL and error text masked.
-// Its headers and bodies are still as captured, see headers and readBody.
+// safe returns the session with the secrets masked in its URL, error text and
+// types. Its other headers and its bodies are still as captured, see headerLines
+// and readBody.
 func (t *tools) safe(s store.Session) store.Session {
-	mask := t.mask(s)
-	s.URL = mask.URL(s.URL)
-	s.AskedURL = mask.URL(s.AskedURL)
-	s.Error = mask.Text(s.Error)
+	s = t.withSecrets(s)
+	return secrets.Hide(s, t.mask(s))
+}
+
+// withSecrets finds the secrets of the request, before its URL is masked. A tool
+// can look at every session, so the store remembers them for the next time.
+func (t *tools) withSecrets(s store.Session) store.Session {
+	if s.RequestSecrets == nil {
+		s.RequestSecrets = secrets.Of(s, t.redactor)
+		t.source.KeepSecrets(s)
+	}
 	return s
 }
 
-// mask returns what masks the text of this session. The answer to a replay must
-// not show the secrets of the original request, in whatever form it has them.
-func (t *tools) mask(s store.Session) *redact.Redactor {
-	if s.Replay == nil {
-		return t.redactor
-	}
-	return t.redactor.With(s.Replay.Secrets)
-}
+// mask returns what masks the text of this session. A server can repeat the
+// secrets of the request anywhere in its answer, in whatever form.
+func (t *tools) mask(s store.Session) *redact.Redactor { return secrets.Mask(s, t.redactor) }
 
 // match is safe for sessions that match the filter, and false for all others.
 // It masks first. Otherwise an agent could guess a secret, one letter at a
@@ -91,7 +95,7 @@ func (t *tools) readBody(s store.Session, part string) bodyView {
 	}
 	header := s.BodyHeaders(request)
 	view := bodyView{Body: body.Decode(raw, header)}
-	view.Text = t.mask(s).Body(view.Text, view.MediaType)
+	view.Text = secrets.ForBody(s, request, len(raw), t.mask(s)).Body(view.Text, view.MediaType)
 	if !decoded && int64(len(raw)) < size {
 		view.missing = fmt.Sprintf(" (only the first %s of %s were captured)", summary.Size(int64(len(raw))), summary.Size(size))
 	}

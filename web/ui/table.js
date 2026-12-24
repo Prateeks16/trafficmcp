@@ -222,12 +222,15 @@ export class Table {
 function rowElement(row) {
   const path = element('span', '', [...ruleMarks(row), row.path]);
   path.title = row.path;
+  const process = element('span', 'process dim', row.process || '-');
+  process.title = row.process || 'Not known';
   const cells = [
     element('span', 'number dim', row.id),
     element('span', statusClass(row), statusText(row)),
     element('span', `method ${methodClass(row.method)}`, row.method),
     element('span', '', row.host),
     path,
+    process,
     element('span', 'dim', row.type || '-'),
     element('span', 'number', row.open || row.unfinished ? '-' : formatSize(row.response_size)),
     element('span', 'number', row.unfinished ? '-' : row.open ? 'open' : formatDuration(row.duration_ms)),

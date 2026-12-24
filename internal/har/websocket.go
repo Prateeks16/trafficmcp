@@ -9,6 +9,7 @@ import (
 
 	"github.com/Prateeks16/trafficmcp/internal/body"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/secrets"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -56,7 +57,7 @@ func maskMessage(m store.Message, mask *redact.Redactor) []byte {
 	if m.Binary && !body.Decode(m.Data, http.Header{}).IsText {
 		return m.Data
 	}
-	return []byte(mask.Text(string(m.Data)))
+	return []byte(secrets.ForMessage(m, mask).Text(string(m.Data)))
 }
 
 // readMessages is the way back, for our own files and those of Chrome.

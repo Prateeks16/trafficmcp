@@ -89,6 +89,35 @@ func TestMatchWebSocket(t *testing.T) {
 	}
 }
 
+func TestMatchProcess(t *testing.T) {
+	node, unknown := session("GET", "http://a.test/node", 200, "", ""), session("GET", "http://a.test/node", 200, "", "")
+	node.Sender = store.KnownSender(store.Process{Name: "Node.exe", PID: 5})
+	for text, want := range map[string][2]bool{
+		"process:node": {true, false}, "process:node.exe": {true, false}, "process:chrome": {}, "-process:node": {false, true},
+	} {
+		f, err := Parse(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := [2]bool{f.Match(node), f.Match(unknown)}; got != want {
+			t.Errorf("%s: %v, want %v", text, got, want)
+		}
+	}
+}
+
+func TestMatchModel(t *testing.T) {
+	call := session("POST", "https://api.openai.com/v1/chat/completions", 200, "application/json", "")
+	call.RequestBody = []byte(`{"model":"m","messages":[]}`)
+	other := session("POST", "https://a.test/messages", 200, "application/json", "")
+	f, err := Parse("type:Model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Match(call) || f.Match(other) {
+		t.Errorf("got %v and %v, want true and false", f.Match(call), f.Match(other))
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	tests := []struct{ filter, want string }{
 		{"hots:example.com", `unknown key "hots"`},

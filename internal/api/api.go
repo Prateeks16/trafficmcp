@@ -25,6 +25,8 @@
 //	GET /api/sessions/{id}/messages?after=N        the messages of a WebSocket
 //	                                               connection after number N
 //	GET /api/stream?filter=F&since=N               new rows, as they arrive
+//	GET /api/calls?ids=N,N                         tokens and cost of calls to
+//	                                               language models
 //	GET /api/har?filter=F&unmask=1                  export HAR (masked by default)
 //	POST /api/har                                  import a HAR request body
 //
@@ -67,6 +69,7 @@ import (
 
 	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
+	"github.com/Prateeks16/trafficmcp/internal/modelapi"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/rules"
 	"github.com/Prateeks16/trafficmcp/internal/store"
@@ -91,6 +94,8 @@ type Options struct {
 	// AgentsMayWrite says that agents have tools to change traffic. The page
 	// tells the user, and nothing here can change it.
 	AgentsMayWrite bool
+
+	Models *modelapi.Reader // decodes calls to language models
 }
 
 // NewServer returns the server for the API and the web UI.
@@ -111,6 +116,9 @@ func newHandler(opts Options) http.Handler {
 	if opts.Breakpoints == nil {
 		opts.Breakpoints = breakpoints.NewList()
 	}
+	if opts.Models == nil {
+		opts.Models = modelapi.NewReader(modelapi.NewPrices())
+	}
 	st := opts.Store
 	ruleAPI := &rulesAPI{store: st, set: opts.Rules, agentsMayWrite: opts.AgentsMayWrite}
 	mux := http.NewServeMux()
@@ -120,7 +128,7 @@ func newHandler(opts Options) http.Handler {
 	mux.HandleFunc("GET /api/requests/{id}", func(w http.ResponseWriter, r *http.Request) {
 		serveRequest(w, r, st)
 	})
-	newUI(st, ruleAPI, opts.Breakpoints).register(mux)
+	newUI(st, ruleAPI, opts.Breakpoints, opts.Models).register(mux)
 	ruleAPI.register(mux)
 	(&sendAPI{store: st, set: opts.Rules, send: opts.Send}).register(mux)
 	(&pausedAPI{list: opts.Breakpoints, set: opts.Rules}).register(mux)

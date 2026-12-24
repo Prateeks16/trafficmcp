@@ -136,6 +136,16 @@
                 <p id="speed" class="speed"></p>
               </section>
 
+              <section id="models-part" class="card models-part" aria-labelledby="models-title" hidden>
+                <h2 id="models-title">Model calls</h2>
+                <p id="models-sum" class="models-sum"></p>
+                <div class="model model-head" aria-hidden="true">
+                  <span>Model</span><span class="number">Calls</span><span class="number">Tokens in</span><span class="number">Out</span><span class="number">Cost</span>
+                </div>
+                <ol id="models"></ol>
+                <div class="more"><button id="models-more" class="link" type="button" hidden></button></div>
+              </section>
+
               <section class="card hosts" aria-labelledby="hosts-title">
                 <h2 id="hosts-title">Hosts</h2>
                 <div class="host host-head" aria-hidden="true">
@@ -158,6 +168,7 @@
               <span role="columnheader">Method</span>
               <span role="columnheader">Host</span>
               <span role="columnheader">Path</span>
+              <span role="columnheader" class="process" title="The program that sent the request">Program</span>
               <span role="columnheader">Type</span>
               <span role="columnheader" class="number">Size</span>
               <span role="columnheader" class="number">Time</span>
@@ -372,6 +383,7 @@
             </header>
             <p id="copy-message" class="note" role="status" hidden></p>
             <div class="tabs" role="tablist" aria-label="Parts of the request">
+              <button type="button" role="tab" data-tab="model" title="The call to a language model, decoded" hidden>Model</button>
               <button type="button" role="tab" data-tab="body">Body</button>
               <button type="button" role="tab" data-tab="headers">Headers<span class="tab-count"></span></button>
               <button type="button" role="tab" data-tab="query">Query<span class="tab-count"></span></button>
@@ -387,6 +399,7 @@
               </button>
             </header>
             <div class="tabs" role="tablist" aria-label="Parts of the response">
+              <button type="button" role="tab" data-tab="model" title="The call to a language model, decoded" hidden>Model</button>
               <button type="button" role="tab" data-tab="body">Body</button>
               <button type="button" role="tab" data-tab="messages" hidden>Messages<span class="tab-count"></span></button>
               <button type="button" role="tab" data-tab="headers">Headers<span class="tab-count"></span></button>

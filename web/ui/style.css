@@ -469,7 +469,7 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
 
 .overview-body { display: grid; flex: 1; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 .side { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); }
-.side .hosts { border-top: 1px solid var(--line); }
+.side :is(.hosts, .models-part) { border-top: 1px solid var(--line); }
 .overview .quiet { padding: 6px 8px 2px; }
 .more { padding: 6px 6px 0; }
 .overview ol { margin: 0; padding: 0; list-style: none; }
@@ -490,7 +490,7 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
   cursor: pointer;
 }
 .problem { grid-template-columns: 11ch 8ch minmax(0, 1fr) 6.5ch 5ch; }
-.host { grid-template-columns: minmax(12ch, 1fr) 5ch 6ch 6ch 6ch 4ch minmax(6ch, 13ch); }
+.host { column-gap: 8px; grid-template-columns: minmax(12ch, 1fr) 5ch 6ch 6ch 6ch 4ch minmax(6ch, 13ch); }
 .problem > span, .host > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .problem-head, .host-head { min-height: 24px; color: var(--secondary); cursor: default; }
 .problem-head > span, .host-head > span { font-size: 0.7188rem; font-weight: 500; }
@@ -502,6 +502,13 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
 .problems .problem > span:first-child { justify-self: start; padding: 1px 7px; border-radius: 4px; font-size: 0.75rem; }
 .problems .status-4xx { background: var(--client-tint); }
 .problems :is(.status-5xx, .status-failed) { background: var(--server-tint); }
+
+.models-sum { margin-bottom: 6px; }
+.model { display: grid; grid-template-columns: minmax(10ch, 1fr) 5ch 9ch 8ch 8ch; column-gap: 10px; align-items: center; min-height: 26px; font-variant-numeric: tabular-nums; }
+.model > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-head { min-height: 24px; color: var(--secondary); }
+.model-head > span { font-size: 0.7188rem; font-weight: 500; }
+.model-name { font: 0.7812rem var(--mono); }
 
 .axis { display: flex; justify-content: space-between; gap: 2ch; color: var(--secondary); font-size: 0.7188rem; }
 .axis-top { margin-bottom: 6px; }
@@ -544,13 +551,13 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
 /* The Log */
 
 .log { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
-.table { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; /* only table.js decides where to scroll */ }
+.table { container-type: inline-size; flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; /* only table.js decides where to scroll */ }
 .table:focus-visible { outline-offset: -2px; border-radius: 0; }
 .rows { position: relative; min-width: 85ch; }
 /* The rows keep sizes in pixels: table.js places them by their fixed height. */
 .row {
   display: grid;
-  grid-template-columns: 5ch 11ch 8ch minmax(12ch, 3fr) minmax(14ch, 5fr) 9ch 8ch 7ch;
+  grid-template-columns: 5ch 11ch 8ch minmax(12ch, 3fr) minmax(14ch, 5fr) 14ch 9ch 8ch 7ch;
   column-gap: 14px;
   align-items: center;
   height: var(--row-height);
@@ -702,6 +709,24 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
 .body-bar button[aria-pressed="true"] { background: var(--selected); }
 .text { margin: 0; font: 0.75rem/1.55 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
 
+/* A call to a language model: who said what, with a line between them */
+.turn { padding: 8px 0 10px; border-top: 1px solid var(--line); }
+.turn:first-child { padding-top: 0; border-top: 0; }
+.turn-head { margin: 0 0 4px; color: var(--secondary); font-size: 0.75rem; font-weight: 400; }
+.turn-head strong { color: var(--label); font-weight: 650; }
+.turn > * + :is(.text, .fold, .turn-part), .turn-part { margin-top: 6px; }
+.turn > .turn-head + * { margin-top: 0; }
+.turn-label { margin-bottom: 2px; color: var(--secondary); font-size: 0.75rem; overflow-wrap: anywhere; }
+.fold > summary { font: 0.75rem/1.55 var(--mono); overflow-wrap: anywhere; cursor: pointer; }
+.fold > summary:hover { background: var(--fill); }
+.fold > summary::marker, .fold .dim { color: var(--secondary); }
+.fold[open] > summary { color: var(--secondary); }
+.fold > :not(summary) { margin: 6px 0 0 0.5ch; padding-left: 1.5ch; border-left: 1px solid var(--line); }
+.fold > .json { padding-left: calc(var(--digits, 2) * 1ch + 2.5ch); }
+.fold > .json [data-line]::before { left: 1ch; }
+.model-facts { margin-bottom: 10px; }
+.model-facts + .turn, .model-facts ~ .note + .turn { margin-top: 10px; }
+
 /* The messages of a WebSocket connection */
 .messages { margin: 0; padding: 0; list-style: none; }
 .messages li { padding: 6px 0 8px; border-top: 1px solid var(--line); }
@@ -819,6 +844,11 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
 
 /* Smaller windows */
 
+@container (max-width: 1000px) {
+  .row { grid-template-columns: 5ch 11ch 8ch minmax(12ch, 3fr) minmax(14ch, 5fr) 9ch 8ch 7ch; }
+  .row .process { display: none; }
+}
+
 @media (max-width: 1180px) {
   .overview-body { flex: none; grid-template-columns: minmax(0, 1fr); }
   .side { border-top: 1px solid var(--line); border-left: 0; }
@@ -868,6 +898,9 @@ body:not([data-view="log"]) :is(#detail, #composer, #waiting, #new-request), bod
   .problem-head > :nth-child(3) { display: none; }
   .host { grid-template-columns: minmax(10ch, 1fr) 4ch 6ch 6ch 4ch; column-gap: 8px; }
   .host > :nth-child(5), .host > :nth-child(7) { display: none; }
+  /* The name of a model gets a line of its own. */
+  .model { grid-template-columns: 5ch 1fr 1fr 1fr; padding: 4px 0; }
+  .model > :first-child { grid-column: 1 / -1; }
 }
 @media (pointer: coarse) {
   .problem, .host, .tree-item, .button, .link, .tabs button, .segmented > button { min-height: 44px; }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Prateeks16/trafficmcp/internal/hosts"
+	"github.com/Prateeks16/trafficmcp/internal/process"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -138,6 +139,9 @@ func TestPinnedTLSTunnel(t *testing.T) {
 				failure := waitForSession(t, st)
 				if failure.Status != 0 || failure.Error == "" || failure.TunnelReason != "" {
 					t.Fatalf("rejected handshake: %+v", failure)
+				}
+				if process.Patience > 0 && failure.Sender.Process().Name == "" {
+					t.Error("it does not say which program rejected it")
 				}
 				failed = failure.ID
 			}

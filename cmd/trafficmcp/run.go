@@ -24,6 +24,7 @@ import (
 	"github.com/Prateeks16/trafficmcp/internal/engine"
 	"github.com/Prateeks16/trafficmcp/internal/loopback"
 	"github.com/Prateeks16/trafficmcp/internal/mcp"
+	"github.com/Prateeks16/trafficmcp/internal/modelapi"
 	"github.com/Prateeks16/trafficmcp/internal/osint"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/rules"
@@ -45,6 +46,7 @@ type settings struct {
 	upstreamBypass     string
 	rules              string
 	allowChanges       bool
+	prices             string
 }
 
 func (s *settings) register(flags *flag.FlagSet) {
@@ -53,7 +55,12 @@ func (s *settings) register(flags *flag.FlagSet) {
 	flags.BoolVar(&s.systemProxy, "system-proxy", false, "make browsers and other programs of this user use the proxy, until trafficmcp ends")
 	flags.BoolVar(&s.allowChanges, "allow-changes", false, "give agents tools that change traffic: mock and change responses, and send captured requests again")
 	s.registerCapture(flags)
+	s.registerPrices(flags)
 	s.registerOutput(flags)
+}
+
+func (s *settings) registerPrices(flags *flag.FlagSet) {
+	flags.StringVar(&s.prices, "prices", "", "add or replace list prices of language models with those in this JSON `file`")
 }
 
 func (s *settings) registerOutput(flags *flag.FlagSet) {
@@ -93,6 +100,18 @@ func (s settings) upstreamProxy() (*url.URL, error) {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return proxy, nil
+}
+
+// modelPrices returns the list prices, with the changes of the user.
+func (s settings) modelPrices() (*modelapi.Prices, error) {
+	if s.prices == "" {
+		return modelapi.NewPrices(), nil
+	}
+	prices, err := modelapi.LoadPrices(s.prices)
+	if err != nil {
+		return nil, fmt.Errorf("-prices: %w", err)
+	}
+	return prices, nil
 }
 
 func readCap(text string, fallback int64) (int64, error) {
@@ -233,6 +252,11 @@ type app struct {
 
 // newApp prepares the proxy and servers. It owns apiListener even if setup fails.
 func newApp(s settings, apiListener net.Listener) (*app, error) {
+	prices, err := s.modelPrices()
+	if err != nil {
+		apiListener.Close()
+		return nil, err
+	}
 	proxy, err := newCapture(s)
 	if err != nil {
 		apiListener.Close()
@@ -242,9 +266,11 @@ func newApp(s settings, apiListener net.Listener) (*app, error) {
 	proxy.proxy.Protect(apiListener.Addr())
 	proxy.breakpoints.Open()
 	mask := redact.New(s.unmask)
+	models := modelapi.NewReader(prices)
 	mcpServer := mcp.NewServer(mcp.Options{
 		Source:   proxy.sessions,
 		Redactor: mask,
+		Models:   models,
 		ProxyURL: "http://" + proxy.proxyListener.Addr().String(),
 		CertPath: proxy.ca.CertPath(),
 
@@ -256,7 +282,7 @@ func newApp(s settings, apiListener net.Listener) (*app, error) {
 		capture: proxy,
 		api: api.NewServer(api.Options{
 			Store: proxy.sessions, MCP: mcp.NewHTTPHandler(mcpServer), Mask: mask,
-			Rules: proxy.rules, Send: proxy.proxy.Replay, Breakpoints: proxy.breakpoints, AgentsMayWrite: s.allowChanges,
+			Rules: proxy.rules, Send: proxy.proxy.Replay, Breakpoints: proxy.breakpoints, AgentsMayWrite: s.allowChanges, Models: models,
 		}),
 		apiListener:    apiListener,
 		mcp:            mcpServer,

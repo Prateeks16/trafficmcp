@@ -197,6 +197,26 @@ func TestDetail(t *testing.T) {
 	}
 }
 
+func TestProgramOfARequest(t *testing.T) {
+	st := store.New(store.DefaultMaxBodyBytes)
+	st.Add(store.Session{Method: "GET", URL: "http://a.example/", Sender: store.KnownSender(store.Process{Name: "node.exe", PID: 42})})
+	var list listJSON
+	getJSON(t, st, "/api/sessions?filter=process:node", &list)
+	if len(list.Rows) != 1 || list.Rows[0].Process != "node.exe" {
+		t.Errorf("rows = %+v", list.Rows)
+	}
+	for _, address := range []string{"/api/sessions/1", "/api/requests/1"} {
+		var got struct {
+			Process string
+			PID     int
+		}
+		getJSON(t, st, address, &got)
+		if got.Process != "node.exe" || got.PID != 42 {
+			t.Errorf("%s: %+v", address, got)
+		}
+	}
+}
+
 func TestDetailOfFailedRequest(t *testing.T) {
 	var got detailJSON
 	getJSON(t, testStore(), "/api/sessions/2", &got)

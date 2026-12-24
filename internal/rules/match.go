@@ -9,6 +9,7 @@ import (
 
 	"github.com/Prateeks16/trafficmcp/internal/hosts"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/secrets"
 )
 
 // Request is what rules look at.
@@ -56,8 +57,18 @@ func (m *Match) pathPattern() (*regexp.Regexp, error) {
 func (a *Active) matches(r Request) bool {
 	return (a.Match.Method == "" || strings.EqualFold(a.Match.Method, r.Method)) &&
 		a.matchesHost(hosts.Name(r.URL.Host), portOf(r.URL)) &&
-		a.matchesPath(r.URL) &&
-		a.matchesHeader(r.Header)
+		a.matchesPathAndHeader(r)
+}
+
+func (a *Active) matchesPathAndHeader(r Request) bool {
+	if a.path == nil && a.Match.Header == "" {
+		return true
+	}
+	mask := a.mask
+	if mask != nil { // a path can have a secret of the headers in it, for example
+		mask = mask.With(redact.NewSecrets(secrets.InHead(r.Header, mask, r.URL.String())))
+	}
+	return a.matchesPath(r.URL, mask) && a.matchesHeader(r.Header, mask)
 }
 
 func (a *Active) matchesHost(host, port string) bool {
@@ -76,7 +87,7 @@ func portOf(address *url.URL) string {
 	return "80"
 }
 
-func (a *Active) matchesPath(address *url.URL) bool {
+func (a *Active) matchesPath(address *url.URL, mask *redact.Redactor) bool {
 	if a.path == nil {
 		return true
 	}
@@ -84,20 +95,20 @@ func (a *Active) matchesPath(address *url.URL) bool {
 	if path == "" {
 		path = "/"
 	}
-	if a.mask != nil {
-		path = a.mask.Text(path)
+	if mask != nil {
+		path = mask.Text(path)
 	}
 	return a.path.MatchString(path)
 }
 
-func (a *Active) matchesHeader(header http.Header) bool {
+func (a *Active) matchesHeader(header http.Header, mask *redact.Redactor) bool {
 	if a.Match.Header == "" {
 		return true
 	}
 	wanted := strings.ToLower(a.Match.HeaderContains)
 	for _, value := range header.Values(a.Match.Header) {
-		if a.mask != nil {
-			value = a.mask.Header(a.Match.Header, value)
+		if mask != nil {
+			value = mask.Header(a.Match.Header, value)
 		}
 		if strings.Contains(strings.ToLower(value), wanted) {
 			return true

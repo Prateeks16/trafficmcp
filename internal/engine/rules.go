@@ -196,7 +196,7 @@ func (c *capture) changeRequestBody(f *proxy.Flow) {
 			r.use(rule, "the request has no body")
 			continue
 		}
-		changed, note := rule.ReplaceInRequest(f.Request.Body, f.Request.Header, c.secrets(f))
+		changed, note := rule.ReplaceInRequest(f.Request.Body, f.Request.Header, c.secrets(f, rule))
 		r.use(rule, about("request", note))
 		if changed != nil {
 			f.Request.Body = changed
@@ -270,7 +270,7 @@ func (c *capture) changeResponseBody(f *proxy.Flow) {
 			r.use(rule, about("response", "it is only a part of the whole one"))
 			continue
 		}
-		changed, note := rule.ReplaceInResponse(f.Response.Body, f.Response.Header, c.secrets(f))
+		changed, note := rule.ReplaceInResponse(f.Response.Body, f.Response.Header, c.secrets(f, rule))
 		r.use(rule, about("response", note))
 		if changed != nil {
 			f.Response.Body = changed

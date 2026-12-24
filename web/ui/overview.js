@@ -3,15 +3,17 @@
 // problems grouped by endpoint, the traffic over time, and the hosts.
 //
 // Everything is worked out in the page, from the rows that the table already
-// holds, so it needs nothing more from the server.
+// holds. Only the tokens of calls to language models come from the server.
 
 import { element, formatDuration, methodClass, ruleMarks } from './dom.js';
+import { ModelUsage, costText, countText, sumCalls, sumText } from './model.js';
 import { endpoint, pathOnly } from './scope.js';
 
 const slices = 60; // columns of the timeline
 const laneSlices = 30; // cells in the activity lane of a host
 const shownGroups = 12;
 const shownHosts = 12;
+const shownModels = 6;
 
 export class Overview {
   // onOpenGroup gets a problem group, to show its requests in the log.
@@ -32,6 +34,10 @@ export class Overview {
       mix: byID('mix'),
       mixLegend: byID('mix-legend'),
       speed: byID('speed'),
+      modelsPart: byID('models-part'),
+      modelsSum: byID('models-sum'),
+      models: byID('models'),
+      modelsMore: byID('models-more'),
       hosts: byID('hosts'),
       hostsMore: byID('hosts-more'),
     };
@@ -40,6 +46,8 @@ export class Overview {
     this.windowMS = Number(localStorage.getItem('trafficmcp.window') ?? 300_000);
     this.allGroups = false;
     this.allHosts = false;
+    this.allModels = false;
+    this.modelUsage = new ModelUsage(() => this.planRender());
     this.rows = [];
     this.total = 0;
     this.updated = 0;
@@ -57,6 +65,10 @@ export class Overview {
       this.allGroups = !this.allGroups;
       this.render();
     });
+    this.parts.modelsMore.addEventListener('click', () => {
+      this.allModels = !this.allModels;
+      this.render();
+    });
     this.parts.hostsMore.addEventListener('click', () => {
       this.allHosts = !this.allHosts;
       this.render();
@@ -70,6 +82,11 @@ export class Overview {
     this.total = total;
     this.updated = updated;
     this.planRender();
+  }
+
+  // reset is for a restart of trafficmcp.
+  reset() {
+    this.modelUsage.reset();
   }
 
   // While the Overview is on screen, it draws itself again every second: the
@@ -112,6 +129,7 @@ export class Overview {
     this.renderProblems(stats, now);
     this.renderTimeline(stats);
     this.renderMix(stats);
+    this.renderModels(stats);
     this.renderHosts(stats, now);
   }
 
@@ -198,6 +216,24 @@ export class Overview {
     );
   }
 
+  // renderModels adds up the calls to language models, if there are any.
+  renderModels({ modelRows }) {
+    this.parts.modelsPart.hidden = modelRows.length === 0;
+    if (modelRows.length === 0) return;
+    this.modelUsage.load(modelRows); // draws again when it has something new
+    const sums = sumCalls(modelRows, this.modelUsage.known);
+    this.parts.modelsSum.textContent = sumText(sums);
+    const shown = this.allModels ? sums.models : sums.models.slice(0, shownModels);
+    this.parts.models.replaceChildren(...shown.map((sum) => element('li', 'model', [
+      element('span', 'model-name', sum.name),
+      element('span', 'number', sum.calls.toLocaleString('en')),
+      element('span', 'number', countText(sum.input)),
+      element('span', 'number', countText(sum.output)),
+      element('span', 'number', costText(sum)),
+    ])));
+    this.moreButton(this.parts.modelsMore, sums.models.length, shownModels, this.allModels, 'models');
+  }
+
   renderHosts(stats, now) {
     const hosts = stats.hosts;
     const shown = this.allHosts ? hosts : hosts.slice(0, shownHosts);
@@ -235,7 +271,7 @@ export class Overview {
 
 // summarize counts the rows of one window: by status, by time slice, by host,
 // and the problem groups.
-function summarize(rows, windowMS, now) {
+export function summarize(rows, windowMS, now) {
   let from = windowMS ? now - windowMS : Infinity;
   if (!windowMS) {
     for (const row of rows) if (row.start_ms > 0 && row.start_ms < from) from = row.start_ms;
@@ -247,7 +283,7 @@ function summarize(rows, windowMS, now) {
 
   const stats = {
     from, bucketMS, buckets, count: 0, client: 0, server: 0, failed: 0,
-    classes: [0, 0, 0, 0, 0, 0], groups: [], hosts: [], durations: [], slowest: null,
+    classes: [0, 0, 0, 0, 0, 0], groups: [], hosts: [], durations: [], slowest: null, modelRows: [],
   };
   const groups = new Map();
   const hosts = new Map();
@@ -260,6 +296,7 @@ function summarize(rows, windowMS, now) {
     if (row.tunnel_reason || row.unfinished) continue;
 
     stats.count++;
+    if (row.model) stats.modelRows.push(row);
     const kind = row.failed || row.status >= 500 ? 'server' : row.status >= 400 ? 'client' : 'ok';
     if (row.failed) stats.failed++;
     else stats.classes[Math.min(5, Math.floor(row.status / 100))]++;

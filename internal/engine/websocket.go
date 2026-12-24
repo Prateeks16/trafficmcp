@@ -41,6 +41,7 @@ import (
 type webSockets struct {
 	proxy.BaseAddon
 	store    *store.Store
+	programs *programs
 	upstream *upstream
 	tunnels  *tunnels // closes the connections when the engine closes
 	open     *atomic.Int64
@@ -256,6 +257,7 @@ func (ws *webSockets) relay(up upgrade) {
 	s := store.Session{
 		Start: time.Now(), Method: up.request.Method, URL: webSocketURL(up), Proto: up.request.Proto,
 		RequestHeader: up.request.Header.Clone(), Decrypted: up.secure, Connection: up.connection,
+		Sender: ws.programs.at(up.client.RemoteAddr().String()),
 	}
 	server, err := up.dial()
 	if err != nil {

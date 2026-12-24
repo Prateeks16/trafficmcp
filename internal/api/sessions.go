@@ -11,6 +11,7 @@ import (
 
 	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
 	"github.com/Prateeks16/trafficmcp/internal/filter"
+	"github.com/Prateeks16/trafficmcp/internal/modelapi"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 )
@@ -27,10 +28,11 @@ type ui struct {
 
 	rules  *rulesAPI
 	paused *breakpoints.List
+	models *modelapi.Reader
 }
 
-func newUI(st *store.Store, rules *rulesAPI, paused *breakpoints.List) *ui {
-	return &ui{store: st, run: rand.Text(), rules: rules, paused: paused}
+func newUI(st *store.Store, rules *rulesAPI, paused *breakpoints.List, models *modelapi.Reader) *ui {
+	return &ui{store: st, run: rand.Text(), rules: rules, paused: paused, models: models}
 }
 
 func (u *ui) register(mux *http.ServeMux) {
@@ -41,6 +43,7 @@ func (u *ui) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/sessions/{id}/curl", u.serveCurl)
 	mux.HandleFunc("GET /api/sessions/{id}/messages", u.serveMessages)
 	mux.HandleFunc("GET /api/stream", u.serveStream)
+	mux.HandleFunc("GET /api/calls", u.serveCalls)
 }
 
 const (
@@ -74,9 +77,11 @@ type rowJSON struct {
 	Imported     bool   `json:"imported"`
 	TunnelReason string `json:"tunnel_reason,omitempty"`
 	Decrypted    bool   `json:"decrypted"`
-	Rule         string `json:"rule,omitempty"`   // what rules did: changed, mock, file, block or manual
-	Replay       bool   `json:"replay,omitempty"` // an agent sent it again
-	Sent         bool   `json:"sent,omitempty"`   // the user sent it, see POST /api/send
+	Process      string `json:"process,omitempty"` // the program that sent it, or replay, composer or phone
+	Model        bool   `json:"model,omitempty"`   // it looks like a call to a language model
+	Rule         string `json:"rule,omitempty"`    // what rules did: changed, mock, file, block or manual
+	Replay       bool   `json:"replay,omitempty"`  // an agent sent it again
+	Sent         bool   `json:"sent,omitempty"`    // the user sent it, see POST /api/send
 
 	// These are for an exchange that has waited at a breakpoint.
 	Waits      string `json:"waits,omitempty"`      // what waits now: request or response
@@ -171,7 +176,9 @@ func newRow(s store.Session) rowJSON {
 		StartMS:      unixMilli(s.Start),
 		Failed:       s.Error != "",
 		Decrypted:    s.Decrypted,
+		Process:      s.Sender.Process().Name,
 		Imported:     s.Imported,
+		Model:        modelapi.Is(s),
 		TunnelReason: s.TunnelReason,
 		Rule:         summary.RuleMark(s),
 		Replay:       s.Replay != nil && !s.Replay.ByUser,

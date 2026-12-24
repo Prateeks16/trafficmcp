@@ -142,6 +142,9 @@ func decodeEntry(raw json.RawMessage) (store.Session, error) {
 	return newSession(e)
 }
 
+// maxProcessName is far above any real name, in bytes.
+const maxProcessName = 300
+
 func newSession(e Entry) (store.Session, error) {
 	req, res := e.Request, e.Response
 	address, err := url.Parse(req.URL)
@@ -177,6 +180,9 @@ func newSession(e Entry) (store.Session, error) {
 	}
 	if e.Replay || e.Sent {
 		s.Replay = &store.Replay{ByUser: e.Sent} // the IDs in the file mean nothing here
+	}
+	if e.Process != "" && len(e.Process) <= maxProcessName {
+		s.Sender = store.KnownSender(store.Process{Name: e.Process})
 	}
 	if req.Method == http.MethodConnect {
 		s.URL = address.Host

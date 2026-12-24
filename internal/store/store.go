@@ -47,6 +47,9 @@ type Session struct {
 
 	WebSocket *WebSocket // nil if this is not a WebSocket connection
 
+	// Arrivals has the first pieces of an event stream, and is empty otherwise.
+	Arrivals []Arrival
+
 	// What rules did to this exchange (see package rules). The request is as the
 	// server got it, and the response as the client got it.
 	Rules    []RuleUse
@@ -59,7 +62,13 @@ type Session struct {
 	Server string
 
 	Breakpoint *Breakpoint // nil if it never waited at one
+	Sender     *Sender     // nil if it is not known
 
+	// RequestSecrets is what has to be masked in all of this exchange. It is nil
+	// until somebody has looked for it, see package secrets and KeepSecrets.
+	RequestSecrets *redact.Secrets
+
+	version                         int // counts the calls of Replace
 	requestFile, responseFile       bodyFile
 	Imported                        bool
 	RequestDecoded, ResponseDecoded bool
@@ -154,11 +163,29 @@ func (st *Store) Replace(id uint64, s Session) bool {
 		return false
 	}
 	old := &st.sessions[id-st.sessions[0].ID]
-	s.ID = id
+	s.ID, s.version = id, old.version+1
 	st.bodyBytes += st.memorySize(s) - st.memorySize(*old)
 	*old = s
 	st.dropOldest()
 	return true
+}
+
+// KeepSecrets remembers the RequestSecrets of a session that came from this store,
+// because it takes a while to find them. If the session has been replaced since,
+// they may not be right any more, and it does nothing.
+func (st *Store) KeepSecrets(s Session) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.closed || len(st.sessions) == 0 || s.ID < st.sessions[0].ID || s.ID > st.lastID {
+		return
+	}
+	kept := &st.sessions[s.ID-st.sessions[0].ID]
+	if kept.version != s.version || kept.RequestSecrets != nil {
+		return
+	}
+	kept.RequestSecrets = s.RequestSecrets
+	st.bodyBytes += s.RequestSecrets.Size()
+	st.dropOldest()
 }
 
 // dropOldest removes sessions until the bodies fit the cap. The caller holds mu.
@@ -178,7 +205,7 @@ func (st *Store) dropFirst() {
 }
 
 func (st *Store) memorySize(s Session) int64 {
-	size := s.bodyBytes()
+	size := s.bodyBytes() + s.RequestSecrets.Size() + int64(16*len(s.Arrivals))
 	if s.Replay != nil {
 		size += s.Replay.Secrets.Size()
 	}
@@ -273,4 +300,21 @@ func (st *Store) Wait(ctx context.Context, seq uint64) error {
 			return ctx.Err()
 		}
 	}
+}
+
+// Arrival says when a piece of a response body was there.
+type Arrival struct {
+	End   int64         // the size of the body with this piece
+	After time.Duration // since the start of the exchange
+}
+
+// ArrivedAt returns when the body had this many bytes, or 0 if that is not known.
+// Only the first pieces of an event stream are timed.
+func (s Session) ArrivedAt(size int64) time.Duration {
+	for _, piece := range s.Arrivals {
+		if piece.End >= size {
+			return piece.After
+		}
+	}
+	return 0
 }

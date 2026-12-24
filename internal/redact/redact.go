@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -22,7 +24,9 @@ import (
 type Redactor struct {
 	unmasked map[string]bool // plain names that the user wants to see
 	known    *Secrets        // to mask wherever they are, see With
+	cut      bool            // the texts can end inside of a known secret, see Cut
 	found    *[]string       // gets every secret that is masked, see recording
+	shown    *[]string       // gets every value that the user wants to see, see masked
 }
 
 // New returns a Redactor that masks everything except the values of the given
@@ -43,6 +47,23 @@ func (r *Redactor) mask(secret string) string {
 	return mask(secret)
 }
 
+// maskHere is mask for a value whose name can also belong to something harmless,
+// such as a cookie or the "key" of a URL. If it is a short plain word, such as
+// "dark", it does not get masked everywhere else too, see With.
+func (r *Redactor) maskHere(value string) string {
+	if isWord(strings.Trim(value, `"`)) {
+		return mask(value)
+	}
+	return r.mask(value)
+}
+
+// show is for the value of a name that the user has unmasked.
+func (r *Redactor) show(value string) {
+	if r.shown != nil && value != "" {
+		*r.shown = append(*r.shown, value)
+	}
+}
+
 func mask(secret string) string {
 	if secret == "" {
 		return "" // that it is empty is worth knowing, and no secret
@@ -56,68 +77,70 @@ var schemePattern = regexp.MustCompile(`^(?i:basic|bearer|digest|token|negotiate
 
 // Header masks the value of a header.
 func (r *Redactor) Header(name, value string) string {
-	return r.maskKnown(r.header(name, value))
+	return r.masked(value, func(r *Redactor) []change { return r.header(name, value) })
 }
 
-func (r *Redactor) header(name, value string) string {
+func (r *Redactor) header(name, value string) []change {
 	if r.unmasked[plain(name)] {
-		return value
+		r.show(value)
+		return nil
 	}
 	switch strings.ToLower(name) {
 	case "authorization", "proxy-authorization":
 		scheme := schemePattern.FindString(value)
-		return scheme + r.mask(value[len(scheme):])
+		return []change{{len(scheme), len(value), r.mask(value[len(scheme):])}}
 	case "cookie":
-		cookies := strings.Split(value, ";")
-		for i := range cookies {
-			cookies[i] = r.cookie(cookies[i])
+		var changes []change
+		start := 0
+		for cookie := range strings.SplitSeq(value, ";") {
+			changes = append(changes, r.cookie(value, start, start+len(cookie)))
+			start += len(cookie) + 1
 		}
-		return strings.Join(cookies, ";")
+		return changes
 	case "set-cookie":
 		// After the cookie come attributes such as Path and HttpOnly. They are
 		// not secret, and often the reason why a cookie does not work.
-		cookie, attributes, found := strings.Cut(value, ";")
-		if found {
-			return r.cookie(cookie) + ";" + r.text(attributes, maxDepth)
-		}
-		return r.cookie(cookie)
+		cookie, attributes, _ := strings.Cut(value, ";")
+		return append(moved(r.text(attributes, maxDepth), len(cookie)+1), r.cookie(value, 0, len(cookie)))
 	}
 	if secretName(name) {
-		return r.mask(value)
+		return []change{{0, len(value), r.mask(value)}}
 	}
 	return r.text(value, maxDepth)
 }
 
-// cookie masks one "name=value". Which cookies matter cannot be told from
-// their names, so all of them are masked.
-func (r *Redactor) cookie(text string) string {
-	name, value, found := strings.Cut(text, "=")
+// cookie masks the "name=value" at text[start:end]. Which cookies matter cannot be
+// told from their names, so all of them are masked.
+func (r *Redactor) cookie(text string, start, end int) change {
+	name, value, found := strings.Cut(text[start:end], "=")
 	if !found {
-		return r.mask(text)
+		return change{start, end, r.mask(name)}
 	}
-	if r.unmasked[plain(name)] {
-		return text
+	start += len(name) + 1
+	switch {
+	case r.unmasked[plain(name)]:
+		r.show(value)
+		return change{}
+	case secretName(name):
+		return change{start, end, r.mask(value)}
+	default:
+		return change{start, end, r.maskHere(value)}
 	}
-	if !secretName(name) && isWord(strings.Trim(value, `"`)) {
-		return name + "=" + mask(value) // but do not mask "dark" everywhere, see With
-	}
-	return name + "=" + r.mask(value)
 }
 
 // URL masks secrets in the query and fragment of a URL, and the password of
 // "https://user:password@host/".
 func (r *Redactor) URL(raw string) string {
-	address, fragment, hasFragment := strings.Cut(raw, "#")
-	path, query, hasQuery := strings.Cut(address, "?")
+	return r.masked(raw, func(r *Redactor) []change { return r.url(raw) })
+}
 
-	out := r.text(path, maxDepth)
-	if hasQuery {
-		out += "?" + r.pairs(query, maxDepth)
-	}
-	if hasFragment {
-		out += "#" + r.pairs(fragment, maxDepth)
-	}
-	return r.maskKnown(out)
+func (r *Redactor) url(raw string) []change {
+	address, fragment, _ := strings.Cut(raw, "#")
+	path, query, _ := strings.Cut(address, "?")
+
+	changes := r.text(path, maxDepth)
+	changes = append(changes, moved(r.pairs(query, maxDepth), len(path)+1)...)
+	return append(changes, moved(r.pairs(fragment, maxDepth), len(address)+1)...)
 }
 
 const formType = "application/x-www-form-urlencoded"
@@ -130,7 +153,7 @@ func looksLikeJSON(text string) bool {
 func (r *Redactor) Body(text, mediaType string) string {
 	// curl sends this type by default, whatever the body is. So look twice.
 	if mediaType == formType && !looksLikeJSON(text) {
-		return r.maskKnown(r.pairs(text, maxDepth))
+		return r.masked(text, func(r *Redactor) []change { return r.pairs(text, maxDepth) })
 	}
 	return r.Text(text)
 }
@@ -140,94 +163,129 @@ func (r *Redactor) Body(text, mediaType string) string {
 const maxDepth = 3
 
 // pairs masks "a=1&b=2", the format of queries and HTML forms.
-func (r *Redactor) pairs(text string, depth int) string {
-	parts := strings.Split(text, "&")
-	for i := range parts {
-		parts[i] = r.pair(parts[i], depth)
+func (r *Redactor) pairs(text string, depth int) []change {
+	var changes []change
+	start := 0
+	for pair := range strings.SplitSeq(text, "&") {
+		changes = append(changes, moved(r.pair(pair, depth), start)...)
+		start += len(pair) + 1
 	}
-	return strings.Join(parts, "&")
+	return changes
 }
 
-func (r *Redactor) pair(text string, depth int) string {
+func (r *Redactor) pair(text string, depth int) []change {
 	name, value, found := strings.Cut(text, "=")
 	if !found {
 		return r.text(text, depth-1)
 	}
+	start := len(name) + 1
 	plainName := plain(unescape(name))
 	switch {
 	case r.unmasked[plainName]:
-		return text
+		r.show(value)
+		return nil
+	case secretName(plainName):
+		return []change{{start, len(text), r.mask(value)}}
 	case secretParameter(plainName):
-		return name + "=" + r.mask(value)
+		return []change{{start, len(text), r.maskHere(value)}}
 	}
-	decoded := unescape(value)
-	masked := r.text(decoded, depth-1)
-	if masked == decoded {
-		return text
-	}
-	if decoded != value {
-		masked = url.QueryEscape(masked)
-	}
-	return name + "=" + masked
+	return moved(r.unpack(value, depth, true), start)
 }
 
-// unescape undoes the %20 encoding of a query, if the text is valid.
+// unpack masks a value whose name is harmless, but which can be a whole encoded
+// URL or JSON. atEnd says that nothing follows this value.
+func (r *Redactor) unpack(value string, depth int, atEnd bool) []change {
+	decoded := unescape(value)
+	changes := r.text(decoded, depth-1)
+	if decoded == value {
+		return changes
+	}
+	if rewrite(decoded, changes) == decoded {
+		return nil // a known secret can still be in it, but masked finds that later
+	}
+	if r.known != nil {
+		changes = append(changes, r.known.find(decoded, *r.shown, r.cut && atEnd)...)
+	}
+	return []change{{0, len(value), url.QueryEscape(rewrite(decoded, changes))}}
+}
+
+// unescape undoes the %20 encoding of a query. What is not valid stays as it is.
 func unescape(text string) string {
 	if decoded, err := url.QueryUnescape(text); err == nil {
 		return decoded
 	}
-	return text
+	var out strings.Builder
+	for i := 0; i < len(text); i++ {
+		switch {
+		case text[i] == '+':
+			out.WriteByte(' ')
+		case text[i] == '%' && i+2 < len(text) && isHex(text[i+1]) && isHex(text[i+2]):
+			code, _ := strconv.ParseUint(text[i+1:i+3], 16, 8)
+			out.WriteByte(byte(code))
+			i += 2
+		default:
+			out.WriteByte(text[i])
+		}
+	}
+	return out.String()
 }
+
+func isHex(c byte) bool { return strings.IndexByte("0123456789abcdefABCDEF", c) >= 0 }
 
 // Text masks secrets in any text: JSON, HTML, logs or error messages.
 func (r *Redactor) Text(text string) string {
-	return r.maskKnown(r.text(text, maxDepth))
+	return r.masked(text, func(r *Redactor) []change { return r.text(text, maxDepth) })
 }
 
-func (r *Redactor) text(text string, depth int) string {
+// text looks at every part of a text at most once for each depth. A web page can
+// send texts that are made to be slow.
+func (r *Redactor) text(text string, depth int) []change {
+	changes := r.tokens(text)
 	if depth <= 0 {
-		return r.maskTokens(text)
+		return changes
 	}
-	var out strings.Builder
-	done := 0 // everything before this index is already in out
+	done := 0     // nothing is left to do before this index
+	unpacked := 0 // the values of harmless names before this index were unpacked
 	for _, f := range findFields(text) {
 		if f.start < done {
 			continue // part of a value that has just been masked
 		}
-		value, end, handled := r.fieldValue(text, f, depth)
-		if !handled {
+		shown := r.unmasked[plain(f.name)]
+		isSecret := f.secret()
+		if !shown && !isSecret && (f.kind != queryField || f.start < unpacked) {
+			// A query can be a part of the value of another one, as in ?a=/x?b=y.
+			// Both values end at the same place, so this one was unpacked too.
 			continue
 		}
-		out.WriteString(r.maskTokens(text[done:f.start]))
-		out.WriteString(value)
+
+		end := f.end(text)
+		value := text[f.start:end]
+		switch {
+		case shown:
+			r.show(value)
+			changes = slices.DeleteFunc(changes, func(c change) bool { return f.start <= c.start && c.end <= end })
+		case isSecret:
+			changes = append(changes, change{f.start, end, r.field(f, value)})
+		default:
+			unpacked = end
+			if unescape(value) == value {
+				continue // there is nothing in it that this text does not show
+			}
+			found := moved(r.unpack(value, depth, end == len(text)), f.start)
+			if len(found) == 0 {
+				continue
+			}
+			changes = append(changes, found...)
+		}
 		done = end
 	}
-	out.WriteString(r.maskTokens(text[done:]))
-	return out.String()
+	return changes
 }
 
-// fieldValue returns what to show instead of text[f.start:end]. If it reports
-// false, there is nothing special about the field.
-func (r *Redactor) fieldValue(text string, f field, depth int) (value string, end int, handled bool) {
-	shown := r.unmasked[plain(f.name)]
-	if !shown && !f.secret() {
-		if f.kind != queryField {
-			return "", 0, false
-		}
-		// The name is harmless, but the value can be a whole encoded URL.
-		end = f.end(text)
-		original := text[f.start:end]
-		decoded := unescape(original)
-		if decoded == original {
-			return "", 0, false
-		}
-		masked := r.text(decoded, depth-1)
-		return url.QueryEscape(masked), end, masked != decoded
+// field returns what to show instead of the value of a secret field.
+func (r *Redactor) field(f field, value string) string {
+	if secretName(f.name) {
+		return f.masked(value, r.mask)
 	}
-
-	end = f.end(text)
-	if shown {
-		return text[f.start:end], end, true
-	}
-	return f.masked(text[f.start:end], r.mask), end, true
+	return f.masked(value, r.maskHere)
 }

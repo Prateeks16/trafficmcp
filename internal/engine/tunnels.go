@@ -23,6 +23,7 @@ import (
 type tunnels struct {
 	proxy.BaseAddon
 	store    *store.Store
+	programs *programs
 	upstream *upstream
 	open     *atomic.Int64 // see Engine.Settle
 	rules    *rules.Set
@@ -106,7 +107,7 @@ func (t *tunnels) handle(w http.ResponseWriter, r *http.Request) (bool, error) {
 
 func (t *tunnels) relay(w http.ResponseWriter, r *http.Request, reason string) {
 	started := time.Now()
-	s := store.Session{Method: r.Method, URL: r.Host, Proto: r.Proto, Start: started, TunnelReason: reason}
+	s := store.Session{Method: r.Method, URL: r.Host, Proto: r.Proto, Start: started, TunnelReason: reason, Sender: t.programs.at(r.RemoteAddr)}
 	t.open.Add(1)
 	defer func() {
 		s.Duration = time.Since(started)

@@ -39,6 +39,7 @@ type Entry struct {
 	Edited   string          `json:"_edited,omitempty"` // by the user at a breakpoint: request, response or both
 	Paused   bool            `json:"_paused,omitempty"` // it waited at a breakpoint, for as long as timings.blocked
 	Server   string          `json:"_server,omitempty"`
+	Process  string          `json:"_process,omitempty"` // only the name of the program, or replay, composer or phone
 
 	// These two are what Chrome writes for a WebSocket connection.
 	ResourceType string             `json:"_resourceType,omitempty"`

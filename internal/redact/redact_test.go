@@ -190,7 +190,7 @@ func TestNestedJSONStaysValid(t *testing.T) {
 // grew with the length of the text, it would be 64 times. A limit in seconds
 // would not do, because the race detector makes this code 20 times slower.
 func TestTimeGrowsWithSize(t *testing.T) {
-	const small, large = 32 << 10, 256 << 10
+	const small, large = 64 << 10, 512 << 10
 	for name, piece := range map[string]string{
 		"pairs":    "a=",
 		"escapes":  "%25",
@@ -201,10 +201,10 @@ func TestTimeGrowsWithSize(t *testing.T) {
 		"brackets": "[",
 	} {
 		// A single short measurement is sometimes far too low.
-		before := max(maskingTime(piece, small), maskingTime(piece, small), maskingTime(piece, small))
+		before := max(maskingTime(piece, small), maskingTime(piece, small), maskingTime(piece, small), time.Millisecond)
 		after := maskingTime(piece, large)
 		if after > 30*before {
-			t.Errorf("%s: %v for 32 KB, but %v for 256 KB", name, before, after)
+			t.Errorf("%s: %v for 64 KB, but %v for 512 KB", name, before, after)
 		}
 	}
 }

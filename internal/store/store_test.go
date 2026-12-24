@@ -236,3 +236,32 @@ func TestReplace(t *testing.T) {
 		t.Errorf("memory = %d", memory)
 	}
 }
+
+func TestKeepSecrets(t *testing.T) {
+	secrets := redact.NewSecrets([]string{strings.Repeat("s3cret-", 100)})
+	st := New(3000)
+	st.Add(withBody(1000))
+	id := st.Add(withBody(1000))
+	old, _ := st.Get(id)
+	st.Replace(id, withBody(1000))
+	old.RequestSecrets = secrets
+	st.KeepSecrets(old)
+	now, _ := st.Get(id)
+	if now.RequestSecrets != nil {
+		t.Error("secrets of a session that was replaced since")
+	}
+
+	now.RequestSecrets = secrets
+	st.KeepSecrets(now)
+	st.KeepSecrets(now) // must count only once
+	if kept, _ := st.Get(id); kept.RequestSecrets != secrets {
+		t.Error("nothing was kept")
+	}
+	if want := int64(2000) + secrets.Size(); st.bodyBytes > 3000 || (want <= 3000 && st.bodyBytes != want) {
+		t.Errorf("%d bytes are in use, want %d", st.bodyBytes, want)
+	}
+	if _, ok := st.Get(1); ok != (int64(2000)+secrets.Size() <= 3000) {
+		t.Errorf("%d bytes of secrets do not count toward the cap", secrets.Size())
+	}
+	st.KeepSecrets(Session{ID: 99, RequestSecrets: secrets}) // must do nothing
+}

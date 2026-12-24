@@ -50,6 +50,7 @@ type capture struct {
 	tunnelTo  func(*proxy.ClientConn) string // the address that a client has asked for with CONNECT
 	replays   *sync.Map                      // the *replay of each connection that has one, by client address
 
+	programs    *programs
 	breakpoints *breakpoints.List
 }
 
@@ -181,6 +182,9 @@ func (c *capture) StreamResponseModifier(f *proxy.Flow, body io.Reader) io.Reade
 	c.pauseResponse(f) // only its head, which the client does not have yet
 	c.showGoingOn(f)
 	download := &bodyRecorder{source: body, kept: c.store.Record()}
+	if r := c.ruledFlow(f); isEventStream(f.Response.Header) && (r == nil || r.paused.about.Waited == 0) {
+		download.start = f.StartTime // after a wait, the times would say nothing about the server
+	}
 	c.open.Add(1) // the flow is done a moment before it is stored
 	go func() {
 		defer c.open.Add(-1)
@@ -248,6 +252,11 @@ func (c *capture) markReplay(f *proxy.Flow, s *store.Session) {
 	if sent := c.replayOf(f); sent != nil {
 		mark := sent.mark
 		s.Replay = &mark
+		name := store.ProcessReplay
+		if mark.ByUser {
+			name = store.ProcessComposer
+		}
+		s.Sender = store.KnownSender(store.Process{Name: name})
 	}
 }
 
@@ -264,6 +273,7 @@ func (c *capture) newSession(f *proxy.Flow) store.Session {
 		RequestBody:   f.Request.Body,
 		RequestSize:   int64(len(f.Request.Body)),
 		Decrypted:     f.ConnContext.ClientConn.Tls,
+		Sender:        c.programs.of(f.ConnContext.ClientConn),
 	}
 	if s.RequestHeader.Get("User-Agent") == "" {
 		s.RequestHeader.Del("User-Agent") // not sent, see StreamRequestModifier
@@ -305,7 +315,16 @@ type bodyRecorder struct {
 	finished bool
 	size     int64
 	err      error // what ended the body: io.EOF if it is complete
+
+	// start is when the exchange began. If it is set, the first pieces are timed:
+	// an event stream says a lot by when it comes.
+	start    time.Time
+	arrivals []store.Arrival
 }
+
+// maxArrivals is how many pieces of a stream are timed. A model sends a few events
+// about its reply before the first word of it.
+const maxArrivals = 32
 
 func (r *bodyRecorder) Read(p []byte) (int, error) {
 	// Not under the lock, because this can wait a long time for the network.
@@ -316,6 +335,9 @@ func (r *bodyRecorder) Read(p []byte) (int, error) {
 	if !r.finished {
 		r.kept.Write(p[:n])
 		r.size += int64(n)
+		if n > 0 && !r.start.IsZero() && len(r.arrivals) < maxArrivals {
+			r.arrivals = append(r.arrivals, store.Arrival{End: r.size, After: time.Since(r.start)})
+		}
 		r.err = cmp.Or(r.err, err)
 	}
 	return n, err
@@ -336,6 +358,7 @@ func (r *bodyRecorder) finish(s *store.Session, request bool) {
 		s.RequestSize = r.size
 	} else {
 		s.ResponseSize = r.size
+		s.Arrivals = r.arrivals
 	}
 }
 

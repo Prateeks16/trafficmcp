@@ -273,7 +273,7 @@ func TestEventStream(t *testing.T) {
 		wantError bool
 	}{
 		{"client disconnects", func(body io.ReadCloser) { body.Close() }, "data: one\n\n", true},
-		{"complete", func(body io.ReadCloser) { close(release); io.ReadAll(body) }, "data: one\n\ndata: two\n\n", false},
+		{"complete", func(body io.ReadCloser) { time.Sleep(50 * time.Millisecond); close(release); io.ReadAll(body) }, "data: one\n\ndata: two\n\n", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -295,6 +295,11 @@ func TestEventStream(t *testing.T) {
 			if string(got.ResponseBody) != tt.wantBody || got.Status != 200 || (got.Error != "") != tt.wantError {
 				t.Errorf("got %d %q, error %q; want 200 %q, error: %v",
 					got.Status, got.ResponseBody, got.Error, tt.wantBody, tt.wantError)
+			}
+			// When a piece was there matters for replies of language models.
+			one, all := got.ArrivedAt(int64(len(first))), got.ArrivedAt(got.ResponseSize)
+			if one <= 0 || all > got.Duration || (!tt.wantError && all-one < 40*time.Millisecond) {
+				t.Errorf("the pieces came after %s and %s, and the end after %s", one, all, got.Duration)
 			}
 		})
 	}

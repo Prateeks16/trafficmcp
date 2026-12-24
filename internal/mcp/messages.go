@@ -9,6 +9,7 @@ import (
 
 	"github.com/Prateeks16/trafficmcp/internal/body"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/secrets"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 )
@@ -102,6 +103,7 @@ var lineBreak = regexp.MustCompile(`\r\n|[\n\r\v\f\x{85}\x{2028}\x{2029}]`)
 // messageText returns the masked text of a message. Many programs send JSON as
 // a binary message, so look at the bytes and not at the type.
 func messageText(m store.Message, mask *redact.Redactor) string {
+	mask = secrets.ForMessage(m, mask)
 	decoded := body.Decode(m.Data, http.Header{})
 	if !m.Binary && !decoded.IsText {
 		return mask.Text(strings.ToValidUTF8(string(m.Data), "\uFFFD"))

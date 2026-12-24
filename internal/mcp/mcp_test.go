@@ -304,6 +304,18 @@ func TestTools(t *testing.T) {
 	}
 }
 
+func TestProgramOfARequest(t *testing.T) {
+	st := store.New(store.DefaultMaxBodyBytes)
+	addSession(st, store.Session{Method: "GET", URL: "http://a.example/", Sender: store.KnownSender(store.Process{Name: "node.exe", PID: 42})})
+	addSession(st, store.Session{Method: "GET", URL: "http://a.example/", Sender: store.KnownSender(store.Process{Name: store.ProcessPhone})})
+	session := connectTo(t, newTestServer(st))
+	for id, want := range map[int]string{1: "Sent by: node.exe (PID 42)\n", 2: "Sent by: phone\n"} {
+		if text, _ := call(t, session, "get_request", args{"id": id}); !strings.Contains(text, want) {
+			t.Errorf("got %s\nwant %q", text, want)
+		}
+	}
+}
+
 func TestToolErrors(t *testing.T) {
 	session := connectTo(t, newTestServer(testStore(t)))
 	tests := []struct {

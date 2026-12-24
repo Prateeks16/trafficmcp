@@ -92,6 +92,7 @@ func (tlsFailures) Fire(entry *logrus.Entry) error {
 	s := store.Session{
 		Start: f.StartTime, Duration: time.Since(f.StartTime), Method: http.MethodConnect,
 		URL: f.Request.URL.Host, Proto: f.Request.Proto, Error: detail,
+		Sender: pending.tunnels.programs.of(f.ConnContext.ClientConn),
 	}
 	pending.tunnels.store.Add(s)
 	return nil

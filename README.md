@@ -200,6 +200,8 @@ The box at the top filters the Overview and the Log. All terms must match:
 | `method:POST type:json` | JSON responses to POST requests |
 | `error` | requests that failed |
 | `rule` | requests that a rule answered, changed or delayed |
+| `type:model` | [calls to language models](#model-calls) |
+| `process:node` | requests of programs whose name contains this text |
 | `-host:cdn.example.com` | everything except this; works with every term |
 
 | Key | Does |
@@ -215,6 +217,38 @@ The box at the top filters the Overview and the Log. All terms must match:
 **The request details and copied commands show original values**, including passwords and tokens. The toolbar exports HAR files with text secrets masked by default.
 
 Headers are sorted by name. The order in which they were sent is not known.
+
+**Program** says which program on this computer sent a request, such as `node.exe`. The column hides when the table is narrow, and the details always have it, with the process ID. `phone` stands for requests that come through `adb`, `composer` for those you send from the form, and `replay` for those an agent sends again. It is empty if trafficmcp could not find out, see [Known limits](#known-limits).
+
+## Model calls
+
+When a program calls a language model, trafficmcp shows the call as a conversation. A reply that came in hundreds of small events is one message again. It knows three formats, plain and streamed:
+
+- Anthropic Messages (`/v1/messages`)
+- OpenAI Chat Completions (`/v1/chat/completions`), which OpenRouter, Ollama, LM Studio, Azure and many others speak too
+- OpenAI Responses (`/v1/responses`)
+
+The path and the fields of the request decide, not the host. Such a call gets a **Model** tab as the first one on both sides of the details: the system prompt, the tools and the messages on the left; the model, the tokens, the cost, the reason why it stopped, and the reply on the right. If a stream broke off, it shows what had arrived, and says so. The Overview adds up the calls of the filter and the time window, by model.
+
+Replies are shown as plain text. Markdown and HTML in them are not rendered, since anybody could have written them.
+
+**The cost is an estimate.** It is the tokens times the list price, with the prices for cached tokens, large prompts and the service tier. The prices come with trafficmcp, from the price pages of Anthropic and OpenAI, and the date when they were read is beside each cost. A model without an exact match has no cost. `-prices` for `start`, `mcp` or `phone` adds models or replaces their prices, in dollars per million tokens:
+
+```sh
+trafficmcp start -prices prices.json
+```
+
+```json
+{
+  "models": {
+    "my-model": { "input": 1.5, "output": 6, "cache_read": 0.15, "also": ["my-model-latest"] }
+  }
+}
+```
+
+The other fields are `cache_write`, `cache_write_long` (for the cache that lasts longer), `tiers` (a factor for each service tier, such as `{"batch": 0.5}`), and `above` (other prices for the whole call if its input has more than `tokens`: `{"tokens": 200000, "input": 3, "output": 9}`). The entry replaces the old one as a whole. A cost from this file says that it is at your price.
+
+Model calls have [limits](#known-limits).
 
 ## Rules
 
@@ -306,7 +340,7 @@ trafficmcp har export -o login.har method:POST host:example.com
 trafficmcp har import login.har
 ```
 
-Without `-o`, the CLI writes the HAR to stdout and reports the masking mode on stderr. HAR exports use the same masking rules as MCP for text. Binary payloads are included. Use `har export -unmask` or `GET /api/har?unmask=1` when you need original values. The loopback API accepts a HAR up to 512 MiB in `POST /api/har`. WebSocket messages are stored as Chrome does it, in `_webSocketMessages`, and an import brings them back. Imports skip malformed entries and unsupported schemes such as `data:`, and report both counts plus the first skip reason. A damaged JSON stream stops the import and leaves any earlier entries in the session list.
+Without `-o`, the CLI writes the HAR to stdout and reports the masking mode on stderr. HAR exports use the same masking rules as MCP for text. Binary payloads are included. Use `har export -unmask` or `GET /api/har?unmask=1` when you need original values. The loopback API accepts a HAR up to 512 MiB in `POST /api/har`. WebSocket messages are stored as Chrome does it, in `_webSocketMessages`, and an import brings them back. The name of the program that sent a request is in `_process`. Imports skip malformed entries and unsupported schemes such as `data:`, and report both counts plus the first skip reason. A damaged JSON stream stops the import and leaves any earlier entries in the session list.
 
 ## Capture storage
 
@@ -394,9 +428,9 @@ The agent sees nothing until the program it works on uses the proxy. In the term
 
 | Tool | What it returns |
 | --- | --- |
-| `list_requests` | captured requests, newest first, one line each |
-| `get_request` | one request and its response: headers, and the start or an outline of each body, or the last messages of a WebSocket |
-| `get_body` | any part of a body, or of the list of WebSocket messages, as text |
+| `list_requests` | captured requests, newest first, one line each; a model call has its tokens at the end |
+| `get_request` | one request and its response: headers, and the start or an outline of each body, or the last messages of a WebSocket. For a [model call](#model-calls), the tokens, the cost, the last message and the reply instead |
+| `get_body` | any part of a body, of the list of WebSocket messages, or of the conversation of a model call, as text |
 | `search` | requests that contain a text, also in WebSocket messages, with a snippet |
 | `changes_since` | what is new since the last call |
 | `wait_for_request` | the next request that matches, as soon as it has finished |
@@ -452,7 +486,20 @@ The MCP tools mask secrets, like `Authorization: Bearer [masked, 42 chars]`: the
 trafficmcp start -unmask X-Api-Key -unmask code
 ```
 
-Masking goes by names and known patterns, so it cannot find every secret. One that is part of a URL path, or in the middle of a sentence, is shown. Use test accounts where you can.
+The secrets of a request are masked in all of its exchange: when the server repeats your key in an error text, a header or a WebSocket message, that is masked too, also decoded, for example from base64 or `%2F`. If a text was cut off inside of a secret, its start is masked from 6 characters on.
+
+Masking goes by names and known patterns, so it cannot find every secret. It shows:
+
+- a secret that nothing gives away, such as one in a URL path or in the middle of a sentence, if the same request does not also have it in a place like the ones above
+- a secret of another exchange, such as the token from a login answer, when a later answer repeats it as plain text
+- a secret that only the response has, at a second place there without a telling name
+- secrets under 6 characters, and ones that the server has changed in another way, for example into a hash
+- what a body has only after its first 1 MB, when the server repeats it
+- a secret that comes in pieces, such as `{"password":"hun` and `ter2"}` in two events of a stream. This is common in the arguments of tools that a model calls. The conversation of a [model call](#model-calls) puts the pieces together and masks them, but the body itself and the HAR file show them
+- what your program sends as a WebSocket message, such as a login, when the server repeats it. Only the request that opens the connection counts
+- some other ways to write a secret, for requests with more than about 2 MB of them
+
+Short plain words from cookies and from the parameters `code` and `key`, such as `dark`, are masked where they stand, but not everywhere else. Use test accounts where you can.
 
 ## Known limits
 
@@ -463,10 +510,12 @@ Masking goes by names and known patterns, so it cannot find every secret. One th
 - **A proxy script (PAC) on macOS** stays active with `-system-proxy`, and can send some hosts around trafficmcp.
 - **An upstream TLS verification failure** is reported in the proxy log. The client still has to trust the origin server when trafficmcp passes the connection through.
 - **WebSocket messages** are never compressed on their way through trafficmcp, so a bug in the compression itself does not show. WebSocket over HTTP/2 is not supported; clients use HTTP/1.1 instead.
-- **Breakpoints** need the server for `https://`: trafficmcp connects to it before the program sends its request, so **Answer yourself** does not work for a host that is down or does not exist. A mock does. An agent that uses `wait_for_request` gets an exchange when it stops, if it matches then; a filter for the status misses the end of one that has waited. One HTTP/2 connection can have 100 requests at a time, so if 100 of the same connection wait, its next request waits too. While a program is still sending a body over 1 MB, trafficmcp cannot notice that it has left, and waits until the time limit.
+- **Breakpoints** need the server for `https://`: trafficmcp connects to it before the program sends its request, so **Answer yourself** does not work for a host that is down or does not exist. A mock does. An agent that uses `wait_for_request` gets an exchange when it stops, if it matches then; a filter for the status misses the end of one that has waited. One HTTP/2 connection can have 100 requests at a time, so if 100 of the same connection wait, its next request waits too. If a request names another host than the tunnel it comes through leads to, and that server hangs up during the wait, the program gets a 502. While a program is still sending a body over 1 MB, trafficmcp cannot notice that it has left, and waits until the time limit.
 - **Rules** do not apply to WebSocket connections and to connections that pass through without decryption. They cannot replace text in bodies that trafficmcp passes on piece by piece (event streams, and those over 1 MB), and the details of the request say so.
 - **Hosts with a rule that answers or redirects** get HTTP/1.1 between your program and trafficmcp, because trafficmcp accepts the connection before it knows the server. Programs that can only use HTTP/2, such as gRPC clients, cannot connect to these hosts.
-- **Secrets in a replay** are masked wherever the server repeats them. That covers the secrets of the original request and of its response, also decoded, for example from base64 or `%2F`. It does not find secrets under 6 characters, ones that the server has changed in another way, for example into a hash, and new ones in a format without names, such as CSV. In a body over 1 MB, only the first 1 MB is searched for them, and the answer to the replay says so. Short plain words from cookies, such as `dark`, are not masked elsewhere.
+- **Secrets in a replay** are masked like those of [other exchanges](#secrets). In addition, the secrets of the original request and of its response are masked. New ones in a format without names, such as CSV, are not found. If a body has more than the 1 MB that is searched, the answer to the replay says so.
+- **The program of a request** can be missing, for one that ends right after its request, more so on macOS, and on Linux for programs of other users. A program that sends its requests through another local proxy shows as that proxy. Looking it up takes a fraction of a millisecond for each new connection, so thousands of short connections in a row take about twice as long as without it. Connections that stay open are not affected.
+- **Model calls** are not decoded for Amazon Bedrock, Google Vertex AI, the own API of Ollama (`/api/chat`), calls over WebSocket, batches, and bodies over 32 MB. A request of 30 MB with nothing but tiny parts can need several GB of memory for a moment when you open it. The cost leaves out fees for tools that run on the server, discounts and taxes. Who pays for a subscription still sees the list price. The time to the first token is not known for compressed streams and for HAR files. A stream without token counts has no cost; OpenAI sends them only if the program sets `stream_options.include_usage`.
 - **An upstream proxy** cannot come from a proxy script (PAC file), use SOCKS, or need a login with NTLM or Kerberos.
 - **`trafficmcp phone` is experimental.** It is untested on real Android devices. iOS is not supported.
 - The proxy and the API accept connections from this machine only.

@@ -6,6 +6,8 @@
 //	status:404         this status; also 4xx, >=400, >399, <300 and <=299
 //	method:POST        this method
 //	type:json          this type, as in the TYPE column of package summary
+//	type:model         a call to a language model, see package modelapi
+//	process:node       the name of the program that sent it contains "node"
 //	error              the exchange failed
 //	rule               a rule changed it or answered it
 //	-host:google.com   a minus in front of any term turns it around
@@ -21,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Prateeks16/trafficmcp/internal/modelapi"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 )
@@ -82,12 +85,17 @@ func parseTerm(word string) (term, error) {
 	case "method":
 		return func(s store.Session) bool { return strings.EqualFold(s.Method, value) }, nil
 	case "type":
+		if strings.EqualFold(value, "model") {
+			return modelapi.Is, nil
+		}
 		return func(s store.Session) bool {
 			return strings.EqualFold(summary.SessionType(s), value) ||
 				strings.EqualFold(summary.Type(s.ResponseHeader.Get("Content-Type")), value)
 		}, nil
+	case "process":
+		return func(s store.Session) bool { return containsFold(s.Sender.Process().Name, value) }, nil
 	default:
-		return nil, fmt.Errorf("unknown key %q (the keys are host, status, method and type; words without a colon search in the URL)", key)
+		return nil, fmt.Errorf("unknown key %q (the keys are host, status, method, type and process; words without a colon search in the URL)", key)
 	}
 }
 

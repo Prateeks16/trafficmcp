@@ -63,6 +63,11 @@ func (t *tools) detail(s store.Session) string {
 	fmt.Fprintf(&out, "Started %s, took %s. %s.\n", s.Start.Format(time.RFC3339), s.Duration.Round(time.Millisecond), connection(s))
 
 	head := []string{s.Method + " " + s.URL + " " + s.Proto}
+	if process := s.Sender.Process(); process.PID != 0 {
+		head = append(head, fmt.Sprintf("Sent by: %s (PID %d)", process.Name, process.PID))
+	} else if process.Name != "" {
+		head = append(head, "Sent by: "+process.Name)
+	}
 	if s.AskedURL != "" {
 		head = append(head, "The client asked for: "+s.AskedURL)
 	}
@@ -73,7 +78,7 @@ func (t *tools) detail(s store.Session) string {
 		head = append(head, strings.TrimSuffix("Rule: "+t.mask(s).Text(use.Name)+" - "+t.mask(s).Text(use.Note), " - "))
 	}
 	if s.WebSocket != nil && s.WebSocket.CloseReason != "" {
-		head = append(head, "Closed because: "+t.redactor.Text(s.WebSocket.CloseReason))
+		head = append(head, "Closed because: "+t.mask(s).Text(s.WebSocket.CloseReason))
 	}
 	head = append(head, "", "Request headers:")
 	head = append(head, headerLines(s.RequestHeader, t.mask(s))...)
@@ -87,6 +92,10 @@ func (t *tools) detail(s store.Session) string {
 		return out.String()
 	}
 
+	if call, ok := t.models.Read(s); ok {
+		t.writeModelCall(&out, s, call)
+		return out.String()
+	}
 	t.writeBody(&out, s, partRequest)
 	if s.Status != 0 {
 		t.writeBody(&out, s, partResponse)
@@ -197,7 +206,7 @@ func (t *tools) writeBody(out *strings.Builder, s store.Session, part string) {
 
 type bodyArgs struct {
 	ID     uint64 `json:"id" jsonschema:"the number at the start of a line in a list"`
-	Part   string `json:"part,omitempty" jsonschema:"\"response\" (the default), \"request\", or \"messages\" for those of a WebSocket"`
+	Part   string `json:"part,omitempty" jsonschema:"\"response\" (the default), \"request\", or \"messages\" for those of a WebSocket, or \"conversation\" for a call to a language model"`
 	Offset int    `json:"offset,omitempty" jsonschema:"where to start, in bytes; 0 by default"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"how many bytes to return; 4096 by default, at most 65536"`
 	Shape  bool   `json:"shape,omitempty" jsonschema:"true returns an outline of a JSON body instead of its text"`
@@ -208,8 +217,8 @@ func (t *tools) getBody(_ context.Context, args bodyArgs) (string, error) {
 	if part == "" {
 		part = partResponse
 	}
-	if part != partRequest && part != partResponse && part != partMessages {
-		return "", fmt.Errorf("part must be %q, %q or %q, not %q", partResponse, partRequest, partMessages, part)
+	if part != partRequest && part != partResponse && part != partMessages && part != partConversation {
+		return "", fmt.Errorf("part must be %q, %q, %q or %q, not %q", partResponse, partRequest, partMessages, partConversation, part)
 	}
 	if args.Offset < 0 {
 		return "", errors.New("offset must be 0 or higher")
@@ -221,13 +230,21 @@ func (t *tools) getBody(_ context.Context, args bodyArgs) (string, error) {
 
 	title := fmt.Sprintf("The %s body of request %d", part, s.ID)
 	var view bodyView
-	if part == partMessages {
+	switch part {
+	case partMessages:
 		if s.WebSocket == nil {
 			return "", fmt.Errorf("request %d is not a WebSocket connection, so it has no messages", s.ID)
 		}
 		title = fmt.Sprintf("The list of messages of request %d", s.ID)
 		view = t.readMessages(s)
-	} else {
+	case partConversation:
+		call, ok := t.models.Read(s)
+		if !ok {
+			return "", fmt.Errorf("request %d is not a call to a language model, so it has no conversation", s.ID)
+		}
+		title = fmt.Sprintf("The conversation of request %d", s.ID)
+		view = t.readConversation(s, call)
+	default:
 		view = t.readBody(s, part)
 	}
 	switch {

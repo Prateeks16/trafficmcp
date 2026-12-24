@@ -56,7 +56,7 @@ func IsCredentialParameter(name, value string) bool {
 // as a form or in any other way.
 func HasSecret(text string) bool {
 	r := New(nil)
-	return r.Text(text) != text || r.pairs(text, maxDepth) != text
+	return r.Text(text) != text || rewrite(text, r.pairs(text, maxDepth)) != text
 }
 
 // secretParameter is like secretName, for a parameter of a URL or a form.

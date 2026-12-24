@@ -7,11 +7,15 @@ const undoButton = document.getElementById('toast-undo');
 
 let timer;
 let undo = null;
+let returning = null; // the toast that comes back after any other
 
 // showToast shows a text until it is replaced, or for a while: long enough to
 // read it, and longer if there is something to undo. button is for something
-// that is not quite an undo.
-export function showToast(text, { onUndo = null, button = 'Undo', stays = false } = {}) {
+// that is not quite an undo. A toast that returns is there until its button is
+// pressed: it leads to something that would be lost without it.
+export function showToast(text, options = {}) {
+  const { onUndo = null, button = 'Undo', stays = false, returns = false } = options;
+  if (returns) returning = { text, options };
   clearTimeout(timer);
   undo = onUndo;
   message.textContent = text;
@@ -19,7 +23,7 @@ export function showToast(text, { onUndo = null, button = 'Undo', stays = false 
   undoButton.textContent = button;
   undoButton.title = `${button} (Ctrl+Z)`;
   box.hidden = false;
-  if (!stays) timer = setTimeout(close, undo ? 20_000 : 7000);
+  if (!stays && !returns) timer = setTimeout(close, undo ? 20_000 : 7000);
 }
 
 function close() {
@@ -28,15 +32,29 @@ function close() {
     timer = setTimeout(close, 2000);
     return;
   }
+  hide();
+}
+
+function hide() {
+  clearTimeout(timer);
   box.hidden = true;
   undo = null;
+  if (returning) showToast(returning.text, returning.options);
 }
 
 function runUndo() {
   const action = undo;
-  undo = null;
-  box.hidden = true;
+  if (action === returning?.options.onUndo) returning = null;
+  hide();
   action?.();
+}
+
+// endReturning takes the toast that returns away for good.
+export function endReturning() {
+  if (!returning) return;
+  const isInView = undo === returning.options.onUndo;
+  returning = null;
+  if (isInView) hide();
 }
 
 undoButton.addEventListener('click', runUndo);

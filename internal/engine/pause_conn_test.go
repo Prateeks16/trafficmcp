@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -197,3 +198,41 @@ func TestDeletedRuleLetsGoInSpiteOfOthers(t *testing.T) {
 		t.Error("it still waits")
 	}
 }
+
+// Uploads that wait take memory, for each request what the proxy reads and what
+// can be under way to it. A client can have many of them at the same time.
+func TestStalledUploadsTakeLittleMemory(t *testing.T) {
+	const uploads, largest = 20, 30 << 20
+	server := startServer(t, true, true, echo)
+	l := newPauseLab(t, pauseRule("request"))
+	var sent atomic.Int64
+	for range uploads {
+		body := io.TeeReader(io.LimitReader(zeros{}, 4<<20), counter{&sent})
+		request, err := http.NewRequest("POST", server.URL, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.send(request.WithContext(t.Context()))
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		waiting, _ := l.list.All()
+		if len(waiting) == uploads {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of them wait", len(waiting))
+		}
+	}
+	time.Sleep(300 * time.Millisecond) // until nothing moves any more
+	if sent.Load() > largest {
+		t.Errorf("the client could send %d MB", sent.Load()>>20)
+	}
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+type counter struct{ bytes *atomic.Int64 }
+
+func (c counter) Write(p []byte) (int, error) { c.bytes.Add(int64(len(p))); return len(p), nil }

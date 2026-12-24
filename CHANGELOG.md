@@ -5,12 +5,14 @@
 ### Added
 
 - **Capture and decryption.** Record local HTTP and HTTPS requests and responses, with HTTPS decryption for clients that trust the per-installation CA. Read new captures through the `changes` command or the loopback API.
-- **MCP.** List, filter, search and inspect requests and bodies, wait for a matching request, or export curl commands and HAR files. Connect over stdio or loopback HTTP. The tools mask recognized secrets by default.
+- **MCP.** List, filter, search and inspect requests and bodies, wait for a matching request, or export curl commands and HAR files. Connect over stdio or loopback HTTP. The tools mask recognized secrets by default, and those of a request also where its answer repeats them.
 - **Rules.** Mock a captured request in two clicks. Rules answer, block, delay or change requests, or send them to another server, for HTTP and decrypted HTTPS. Edit them in the web UI, or load a file with `-rules`. Every exchange says which rules took part.
 - **Edit and send.** Change any part of a captured request in the web UI and send it, or write one from nothing. The new answer opens beside the old one.
 - **Breakpoints.** A rule can pause a request, its response or both. Edit it in the web UI and let it go on, answer it yourself, or drop it. Nothing waits longer than a time limit, and agents can see what waits but not touch it.
 - **Changes by agents.** `-allow-changes` adds MCP tools that make rules and send captured requests again. It is off by default. A replay goes only to the server that got the original, and nothing that an agent causes gets to trafficmcp itself.
 - **Web UI.** Watch captures arrive, filter the request table, inspect headers, bodies and timings, and copy requests as curl commands.
+- **Programs.** The Log, the details, MCP and HAR files name the program that sent a request, such as `node.exe`. The filter `process:node` finds its requests.
+- **Model calls.** Calls in the formats of Anthropic Messages, OpenAI Chat Completions and OpenAI Responses open as a conversation, with tokens, time to the first token and the approximate cost at list prices. Streamed replies are put together. The Overview adds them up by model, `type:model` finds them, agents get them in a short form, and `-prices` sets other prices.
 - **HAR.** Import captures and export filtered sessions from the UI, CLI or API. Exports mask recognized secrets in text by default.
 - **Record.** `trafficmcp record` runs one command, saves its requests as a masked HAR file, and exits with the code of the command. It fits into CI jobs.
 - **WebSocket.** Read the messages of `ws://` and `wss://` connections in the web UI, through MCP and in HAR files, also while a connection is open.

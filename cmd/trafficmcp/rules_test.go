@@ -84,19 +84,7 @@ func TestAllowChangesFlag(t *testing.T) {
 			t.Errorf("addresses: %s", &out)
 		}
 
-		forwarder, err := mcp.NewForwarder(t.Context(), address+"/mcp")
-		if err != nil {
-			t.Fatal(err)
-		}
-		clientSide, serverSide := sdk.NewInMemoryTransports()
-		if _, err := forwarder.Connect(t.Context(), serverSide, nil); err != nil {
-			t.Fatal(err)
-		}
-		session, err := sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(t.Context(), clientSide, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer session.Close()
+		session := connectAgent(t, address)
 		result, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "replay", Arguments: map[string]any{"id": 1}})
 		if works := err == nil && !result.IsError; works != allowed {
 			t.Errorf("allowed = %v: %+v, %v", allowed, result, err)
@@ -104,10 +92,29 @@ func TestAllowChangesFlag(t *testing.T) {
 	}
 }
 
+// connectAgent joins like an agent that runs "trafficmcp mcp".
+func connectAgent(t *testing.T, address string) *sdk.ClientSession {
+	t.Helper()
+	forwarder, err := mcp.NewForwarder(t.Context(), address+"/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientSide, serverSide := sdk.NewInMemoryTransports()
+	if _, err := forwarder.Connect(t.Context(), serverSide, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(t.Context(), clientSide, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { session.Close() })
+	return session
+}
+
 func TestIgnoredRuleFlags(t *testing.T) {
 	var out bytes.Buffer
-	printIgnored(&out, settings{rules: "rules.json", allowChanges: true})
-	if !strings.Contains(out.String(), "-rules has no effect") || !strings.Contains(out.String(), "-allow-changes has no effect") {
+	printIgnored(&out, settings{rules: "rules.json", allowChanges: true, prices: "prices.json"})
+	if !strings.Contains(out.String(), "-prices has no effect") || !strings.Contains(out.String(), "-rules has no effect") || !strings.Contains(out.String(), "-allow-changes has no effect") {
 		t.Errorf("messages = %q", &out)
 	}
 }

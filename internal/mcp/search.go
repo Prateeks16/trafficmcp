@@ -9,6 +9,7 @@ import (
 
 	"github.com/Prateeks16/trafficmcp/internal/body"
 	"github.com/Prateeks16/trafficmcp/internal/filter"
+	"github.com/Prateeks16/trafficmcp/internal/secrets"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 	"github.com/Prateeks16/trafficmcp/internal/summary"
 )
@@ -102,7 +103,7 @@ func (t *tools) searchBody(s store.Session, part string, pattern *regexp.Regexp)
 	if err != nil || !pattern.MatchString(decoded.Text) {
 		return "", false
 	}
-	return snippet(part+" body", t.mask(s).Body(decoded.Text, decoded.MediaType), pattern)
+	return snippet(part+" body", secrets.ForBody(s, request, len(raw), t.mask(s)).Body(decoded.Text, decoded.MediaType), pattern)
 }
 
 func snippet(place, text string, pattern *regexp.Regexp) (string, bool) {

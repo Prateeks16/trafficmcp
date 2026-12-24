@@ -588,3 +588,13 @@ func TestWaitingReplayHidesSecretsOfRules(t *testing.T) {
 	l.seen = append(l.seen, <-done)
 	l.hides(key)
 }
+
+// The path of a rule comes from the request, and list_rules shows it.
+func TestMockOfASecretPath(t *testing.T) {
+	l := newLab(t)
+	id := l.send("GET", l.server+"/users/k3y-of-header", map[string]string{"X-Api-Key": "k3y-of-header"}, "")
+	made := l.must("mock_endpoint", map[string]any{"id": id, "body": "x"})
+	if list := l.must("list_rules", nil); strings.Contains(made+list, "k3y-of-header") || !strings.Contains(list, "[masked, 13 chars]") {
+		t.Errorf("got %s\n%s", made, list)
+	}
+}

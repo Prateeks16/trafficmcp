@@ -459,6 +459,7 @@ function startOver() {
   waiting.reset();
   detail.hide();
   table.reset();
+  overview.reset();
   reload();
 }
 

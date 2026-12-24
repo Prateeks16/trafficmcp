@@ -28,6 +28,8 @@ type sessionJSON struct {
 	Imported     bool        `json:"imported"`
 	TunnelReason string      `json:"tunnel_reason,omitempty"`
 	Decrypted    bool        `json:"decrypted"`
+	Process      string      `json:"process,omitempty"` // the program that sent it, or replay, composer or phone
+	PID          int         `json:"pid,omitempty"`
 	Error        string      `json:"error,omitempty"`
 	Request      messageJSON `json:"request"`
 	// Response is missing if the server never answered.
@@ -77,6 +79,7 @@ func newSessionJSON(s store.Session) sessionJSON {
 	if s.Breakpoint != nil {
 		at = *s.Breakpoint
 	}
+	process := s.Sender.Process()
 	out := sessionJSON{
 		ID:           s.ID,
 		Start:        s.Start,
@@ -87,6 +90,8 @@ func newSessionJSON(s store.Session) sessionJSON {
 		Decrypted:    s.Decrypted,
 		Imported:     s.Imported,
 		TunnelReason: s.TunnelReason,
+		Process:      process.Name,
+		PID:          process.PID,
 		Error:        s.Error,
 		Answer:       s.Answer,
 		Waits:        at.Waits,

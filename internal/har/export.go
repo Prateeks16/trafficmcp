@@ -16,6 +16,7 @@ import (
 	"github.com/Prateeks16/trafficmcp/internal/body"
 	"github.com/Prateeks16/trafficmcp/internal/filter"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/secrets"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -35,9 +36,10 @@ func ExportFiltered(sessions []store.Session, w io.Writer, f filter.Filter, mask
 	encoder := json.NewEncoder(w)
 	count := 0
 	for _, s := range sessions {
-		mask := maskFor(s, mask)
+		mask := mask
 		if mask != nil {
-			s.URL, s.AskedURL, s.Error = mask.URL(s.URL), mask.URL(s.AskedURL), mask.Text(s.Error)
+			mask = secrets.Mask(s, mask)
+			s = secrets.Hide(s, mask)
 		}
 		if !f.Match(s) {
 			continue
@@ -58,14 +60,6 @@ func ExportFiltered(sessions []store.Session, w io.Writer, f filter.Filter, mask
 	}
 	_, err := io.WriteString(w, "]}}\n")
 	return count, err
-}
-
-// maskFor also masks what the answer to a replay repeats, see store.Replay.
-func maskFor(s store.Session, mask *redact.Redactor) *redact.Redactor {
-	if mask == nil || s.Replay == nil {
-		return mask
-	}
-	return mask.With(s.Replay.Secrets)
 }
 
 func newEntry(s store.Session, mask *redact.Redactor) (Entry, error) {
@@ -127,6 +121,7 @@ func newEntry(s store.Session, mask *redact.Redactor) (Entry, error) {
 		}
 	}
 	entry.Answer, entry.AskedURL, entry.Server = s.Answer, s.AskedURL, s.Server
+	entry.Process = s.Sender.Process().Name
 	entry.Replay = s.Replay != nil && !s.Replay.ByUser
 	entry.Sent = s.Replay != nil && s.Replay.ByUser
 	for _, use := range s.Rules {
@@ -180,7 +175,7 @@ func archiveBody(s store.Session, request bool, mask *redact.Redactor) (Content,
 	if decoded.IsText {
 		out.Text = decoded.Text
 		if mask != nil {
-			out.Text = mask.Body(out.Text, decoded.MediaType)
+			out.Text = secrets.ForBody(s, request, len(raw), mask).Body(out.Text, decoded.MediaType)
 		}
 	} else if len(data) > 0 {
 		out.Text = base64.StdEncoding.EncodeToString(data)

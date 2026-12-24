@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
@@ -597,3 +598,42 @@ func TestPauseInTunnelToAnotherHost(t *testing.T) {
 }
 
 func edits(from, to string) []redact.Replacement { return []redact.Replacement{{Old: from, New: to}} }
+
+// The pieces of a stream are timed, but not after a wait: that would look as if
+// the server had been slow.
+func TestTimesOfAStream(t *testing.T) {
+	server := startServer(t, false, false, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: 1\n\n")
+	})
+	st, client := startProxy(t, false)
+	get(t, client, server.URL)
+	if s := waitForSession(t, st); len(s.Arrivals) != 1 || s.Arrivals[0].End != 9 {
+		t.Errorf("arrivals = %+v", s.Arrivals)
+	}
+
+	l := newPauseLab(t, pauseRule("request"))
+	done := l.start(t.Context(), "GET", server.URL, "")
+	w := l.next("request")
+	time.Sleep(20 * time.Millisecond)
+	l.decide(w, breakpoints.Decision{})
+	if got := <-done; got.err != nil {
+		t.Fatal(got.err)
+	}
+	if s := l.finished(w.ID); len(s.Arrivals) != 0 {
+		t.Errorf("after a wait: arrivals = %+v", s.Arrivals)
+	}
+}
+
+func TestTimesHaveALimit(t *testing.T) {
+	r := &bodyRecorder{
+		source: iotest.OneByteReader(strings.NewReader(strings.Repeat("x", 100))),
+		kept:   store.New(store.DefaultMaxBodyBytes).Record(), start: time.Now(),
+	}
+	if data, err := io.ReadAll(r); len(data) != 100 || err != nil {
+		t.Fatal(len(data), err)
+	}
+	if len(r.arrivals) != maxArrivals || r.arrivals[maxArrivals-1].End != maxArrivals {
+		t.Errorf("%d pieces are timed: %+v", len(r.arrivals), r.arrivals)
+	}
+}

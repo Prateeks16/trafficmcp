@@ -16,6 +16,7 @@ import (
 	"github.com/Prateeks16/trafficmcp/internal/body"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
 	"github.com/Prateeks16/trafficmcp/internal/rules"
+	"github.com/Prateeks16/trafficmcp/internal/secrets"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -52,8 +53,8 @@ func (t *tools) replayRequest(ctx context.Context, args replayArgs) (string, err
 		seconds = defaultReplaySeconds
 	}
 	seconds = min(seconds, maxReplaySeconds)
-	secrets, cut := t.secretsOf(s) // takes a moment, which is not the server's fault
-	mark := store.Replay{Of: s.ID, Secrets: redact.NewSecrets(secrets)}
+	found, cut := t.secretsOf(s) // takes a moment, which is not the server's fault
+	mark := store.Replay{Of: s.ID, Secrets: redact.NewSecrets(found)}
 
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancel()
@@ -423,35 +424,18 @@ func (t *tools) keptSecrets(s store.Session, args replayArgs, keepsBody bool) []
 	return places
 }
 
-// maxMasked is how much of a body is searched for secrets that the answer to a
-// replay can repeat. More would take long, and use much memory.
-const maxMasked = 1 << 20 // 1 MB
-
 // secretsOf returns everything in an exchange that the agent sees only masked. The
 // response counts too: asked for another format, the server can put the same key
 // where no mask looks for it. With cut, a body was not searched to its end.
-func (t *tools) secretsOf(s store.Session) (secrets []string, cut bool) {
-	secrets = slices.Concat(
-		t.redactor.SecretsInURL(s.URL), t.redactor.SecretsInURL(s.AskedURL),
-		t.redactor.SecretsInHeaders(s.RequestHeader), t.redactor.SecretsInHeaders(s.ResponseHeader),
+func (t *tools) secretsOf(s store.Session) (found []string, cut bool) {
+	inRequest, cutRequest := secrets.InBody(s, true, t.redactor)
+	inResponse, cutResponse := secrets.InBody(s, false, t.redactor)
+	found = slices.Concat(
+		secrets.InHead(s.RequestHeader, t.redactor, s.URL, s.AskedURL), inRequest,
+		secrets.InHead(s.ResponseHeader, t.redactor), inResponse,
 	)
 	if s.Replay != nil {
-		secrets = append(secrets, s.Replay.Secrets.Texts()...)
+		found = append(found, s.Replay.Secrets.Texts()...)
 	}
-	for _, request := range []bool{true, false} {
-		size, isDecoded := s.ResponseSize, s.ResponseDecoded
-		if request {
-			size, isDecoded = s.RequestSize, s.RequestDecoded
-		}
-		raw, _ := s.ReadBody(request, maxMasked+1) // empty if it is no longer there
-		notCaptured := !isDecoded && int64(len(raw)) < size
-		decoded := body.Decode(raw, s.BodyHeaders(request))
-		text := decoded.Text
-		if (decoded.IsText || len(raw) == 0) && (len(raw) > maxMasked || len(text) > maxMasked || notCaptured) {
-			cut = true
-		}
-		text = text[:runeStart(text, min(len(text), maxMasked))]
-		secrets = append(secrets, t.redactor.SecretsInBody(text, decoded.MediaType)...)
-	}
-	return secrets, cut
+	return found, cutRequest || cutResponse
 }

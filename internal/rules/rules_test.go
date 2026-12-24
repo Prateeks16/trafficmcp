@@ -380,6 +380,16 @@ func TestAgentCannotGuessWithRules(t *testing.T) {
 			}
 		}
 	}
+	// This path has a secret that only the header gives away.
+	r = request(t, "GET", "https://a.test/plain-word-here", "X-Api-Key", "plain-word-here")
+	s := newSet()
+	rule := block(Match{Host: "a.test", Path: "/plain*"})
+	rule.By = Agent
+	add(t, s, rule)
+	if len(s.Match(r)) != 0 {
+		t.Error("an agent can guess what is masked in the path")
+	}
+	r = request(t, "GET", "https://a.test/hooks/"+token, "Authorization", "Bearer "+token, "X-Api-Key", token, "Accept", "text/html")
 	// What the agent sees, it can use.
 	for _, seen := range []Match{
 		{Header: "Accept", HeaderContains: "html"}, {Header: "Authorization"}, {Path: "/hooks/[masked, 23 chars]"},

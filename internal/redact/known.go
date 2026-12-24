@@ -24,10 +24,27 @@ func (r *Redactor) SecretsInHeaders(headers map[string][]string) []string {
 	for name, values := range headers {
 		for _, value := range values {
 			r.Header(name, value)
-			if strings.EqualFold(name, "Authorization") && !r.unmasked[plain(name)] && schemePattern.FindString(value) == "" {
-				found = append(found, strings.Fields(value)...) // "MyScheme s3cret"
+			if !r.unmasked[plain(name)] {
+				found = append(found, afterScheme(name, value)...)
 			}
 		}
+	}
+	return found
+}
+
+// afterScheme returns the secret in a header such as "X-Auth-Token: Bearer s3cret".
+// Header masks both words, but a server repeats mostly the second one.
+func afterScheme(name, value string) []string {
+	name = plain(name)
+	if !secretName(name) || name == "cookie" || name == "setcookie" {
+		return nil
+	}
+	var found []string
+	if _, secret, ok := strings.Cut(value, " "); ok {
+		found = append(found, strings.TrimSpace(secret))
+	}
+	if strings.HasSuffix(name, "authorization") && schemePattern.FindString(value) == "" {
+		found = append(found, strings.Fields(value)...) // "MyScheme id s3cret"
 	}
 	return found
 }
@@ -66,16 +83,33 @@ type Secrets struct {
 	starts map[[minKnown]byte]bool
 }
 
+// maxForms is about how much memory the different ways to write the secrets of one
+// request may take. A request can be made of nothing but secrets. Past this limit,
+// only the way that the client used is known.
+const maxForms = 2 << 20 // 2 MB
+
 // NewSecrets prepares these texts, in the form that they have and in every other
 // form that a server is likely to make of them.
 func NewSecrets(texts []string) *Secrets {
 	s := &Secrets{texts: slices.Compact(slices.Sorted(slices.Values(texts))), starts: make(map[[minKnown]byte]bool)}
+	size := 0
 	for _, text := range s.texts {
-		for _, plain := range decodedForms(text) {
-			for _, form := range encodedForms(plain) {
+		for _, decoded := range decodedForms(text) {
+			if secretNames[plain(decoded)] {
+				continue // {"password":"password"}: masked, it would hide all such names
+			}
+			forms := []string{decoded}
+			if size < maxForms {
+				forms = encodedForms(decoded)
+			}
+			for _, form := range forms {
 				if utf8.RuneCountInString(form) >= minKnown {
-					s.forms = append(s.forms, form)
+					s.forms = append(s.forms, pieces(form)...)
+					size += len(form) + 100
 				}
+			}
+			if size >= maxForms {
+				break
 			}
 		}
 	}
@@ -85,6 +119,34 @@ func NewSecrets(texts []string) *Secrets {
 		s.starts[[minKnown]byte([]byte(form[:minKnown]))] = true
 	}
 	return s
+}
+
+const (
+	pieceSize = 256
+	pieceStep = 200
+)
+
+// pieces cuts a very long secret into parts that overlap. They are looked for one
+// by one, or each letter in "aaaa..." would be compared with all that follow.
+func pieces(form string) []string {
+	var found []string
+	for len(form) > pieceSize {
+		found = append(found, form[:runeStart(form, pieceSize)])
+		form = form[runeStart(form, pieceStep):]
+	}
+	return append(found, form)
+}
+
+// runeStart returns i, or the start of the character that i is inside of. A secret
+// can also be bytes that are no text. These are cut at i, because going back
+// further could end at 0, and then pieces would never get to the end.
+func runeStart(text string, i int) int {
+	for back := range utf8.UTFMax {
+		if utf8.RuneStart(text[i-back]) {
+			return i - back
+		}
+	}
+	return i
 }
 
 // Texts returns what NewSecrets got.
@@ -112,12 +174,14 @@ func (s *Secrets) Size() int64 {
 // decodedForms returns a secret as it is, and what it means if it is encoded, even
 // if that is done more than once: a cookie can be base64, and that in a URL.
 func decodedForms(secret string) []string {
-	const maxForms = 50
+	const maxCount = 50
+	size := 0
 	forms, seen := []string{secret}, map[string]bool{secret: true}
-	for i := 0; i < len(forms) && len(forms) < maxForms; i++ {
+	for i := 0; i < len(forms) && len(forms) < maxCount && size < maxForms; i++ {
 		for _, form := range decode(forms[i]) {
 			if !seen[form] {
 				forms, seen[form] = append(forms, form), true
+				size += len(form)
 			}
 		}
 	}
@@ -126,10 +190,7 @@ func decodedForms(secret string) []string {
 
 // decode undoes one encoding, in each way that is possible.
 func decode(text string) []string {
-	forms := []string{strings.Trim(text, "\" \t\r\n"), html.UnescapeString(text)}
-	if form, err := url.QueryUnescape(text); err == nil {
-		forms = append(forms, form)
-	}
+	forms := []string{strings.Trim(text, "\" \t\r\n"), html.UnescapeString(text), unescape(text)}
 	if form, err := url.PathUnescape(text); err == nil {
 		forms = append(forms, form)
 	}
@@ -229,37 +290,77 @@ func (r *Redactor) With(secrets *Secrets) *Redactor {
 	return &Redactor{unmasked: r.unmasked, known: secrets}
 }
 
-// HasKnown reports whether a text has one of the secrets that With added.
-func (r *Redactor) HasKnown(text string) bool { return r.maskKnown(text) != text }
-
-func (r *Redactor) maskKnown(text string) string {
-	if r.known == nil {
-		return text
+// Cut returns a Redactor for a text that may have been cut off anywhere, if cut is
+// true. Then the start of a known secret is masked too, at the end of the text.
+func (r *Redactor) Cut(cut bool) *Redactor {
+	if r.known == nil || r.cut == cut {
+		return r
 	}
-	return r.known.mask(text)
+	other := *r
+	other.cut = cut
+	return &other
 }
 
-func (s *Secrets) mask(text string) string {
-	var out strings.Builder
-	done := 0 // everything before this index is already in out
+// HasKnown reports whether a text has one of the secrets that With added.
+func (r *Redactor) HasKnown(text string) bool {
+	return r.known != nil && len(r.known.find(text, nil, false)) > 0
+}
+
+// masked calls find, which finds the secrets of a text by their names and looks,
+// and masks these and the known ones.
+//
+// The user can have unmasked a name whose value is one of the known secrets. That
+// is a decision to see it. So where its value is shown, it is not masked.
+func (r *Redactor) masked(text string, find func(*Redactor) []change) string {
+	if r.known == nil {
+		return rewrite(text, find(r))
+	}
+	var shown []string
+	noting := *r
+	noting.shown = &shown
+	changes := find(&noting)
+	return rewrite(text, append(changes, r.known.find(text, shown, r.cut)...))
+}
+
+// find finds the secrets in a text, except in the values that are shown. With cut,
+// the start of a secret counts too if the text ends inside of it.
+func (s *Secrets) find(text string, shown []string, cut bool) []change {
+	var changes []change
+	add := func(start, end int) {
+		if !slices.ContainsFunc(shown, func(value string) bool { return strings.Contains(value, text[start:end]) }) {
+			changes = append(changes, change{start, end, mask(text[start:end])})
+		}
+	}
 	for i := 0; i < len(text); i++ {
 		end := i + s.longestAt(text[i:])
 		if end == i {
+			if cut && s.startsWith(text[i:]) {
+				add(i, len(text))
+				break
+			}
 			continue
 		}
 		// Another secret can begin inside of this one, and end after it.
 		for inside := i + 1; inside < end; inside++ {
 			end = max(end, inside+s.longestAt(text[inside:]))
+			if cut && s.startsWith(text[inside:]) {
+				end = len(text)
+			}
 		}
-		out.WriteString(text[done:i])
-		out.WriteString(mask(text[i:end]))
-		done = end
+		add(i, end)
 		i = end - 1
 	}
-	if done == 0 {
-		return text
+	return changes
+}
+
+// startsWith reports whether a secret starts with this text. A text that is short
+// is no sign of a secret.
+func (s *Secrets) startsWith(text string) bool {
+	if len(text) < minKnown || len(text) > pieceSize || !s.starts[[minKnown]byte([]byte(text[:minKnown]))] {
+		return false
 	}
-	return out.String() + text[done:]
+	i, _ := slices.BinarySearch(s.forms, text)
+	return i < len(s.forms) && strings.HasPrefix(s.forms[i], text)
 }
 
 // longestAt returns the length of the longest form that a text starts with, or 0.

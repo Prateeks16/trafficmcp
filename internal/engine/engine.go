@@ -105,17 +105,20 @@ func New(opts Options) (*Engine, error) {
 	tunnels := newTunnels(opts.Store, opts.Passthrough)
 	tunnels.open, tunnels.upstream, tunnels.rules = open, up, opts.Rules
 	tunnels.noAuto = opts.NoAutoPassthrough
-	webSockets := &webSockets{store: opts.Store, upstream: up, tunnels: tunnels, open: open, insecure: opts.InsecureUpstream}
+	programs := new(programs)
+	tunnels.programs = programs
+	webSockets := &webSockets{store: opts.Store, programs: programs, upstream: up, tunnels: tunnels, open: open, insecure: opts.InsecureUpstream}
 	inTunnels, err := attackerField[*http.Server](p, "server")
 	if err != nil {
 		return nil, err
 	}
 	inTunnels.Handler = webSockets.wrap(inTunnels.Handler)
-	// An upload that waits unread, such as a large one at a breakpoint, takes 1 MB
-	// of what an HTTP/2 connection can have under way. By default that is all, and
-	// the other requests of the client stop too. This is enough for the 100 that
-	// one connection can have.
-	inTunnels.HTTP2 = &http.HTTP2Config{MaxReceiveBufferPerConnection: 128 << 20}
+	// An upload that waits unread, such as a large one at a breakpoint, fills its
+	// own buffer and a part of the one of its HTTP/2 connection. By default, each
+	// has 1 MB, so the other requests of the client stop too. With these sizes,
+	// there is room for all the 100 that one connection can have, and they do not
+	// need 100 MB of memory.
+	inTunnels.HTTP2 = &http.HTTP2Config{MaxReceiveBufferPerStream: 256 << 10, MaxReceiveBufferPerConnection: 32 << 20}
 	// The first Serve of an http.Server completes its settings. go-mitmproxy calls
 	// it in the background, while an early HTTP/2 client may already read them. So
 	// call it here once, with a listener that has nothing to accept.
@@ -128,10 +131,11 @@ func New(opts Options) (*Engine, error) {
 		}
 		return tunnels.handle(w, r)
 	})
+	p.AddAddon(programs)
 	p.AddAddon(tunnels)
 	p.AddAddon(webSockets)
 	replays := new(sync.Map)
-	p.AddAddon(&capture{store: opts.Store, upstream: up, open: open, rules: opts.Rules, inTunnels: inTunnels.Handler, replays: replays, tunnelTo: webSockets.tunnelTo, breakpoints: opts.Breakpoints})
+	p.AddAddon(&capture{store: opts.Store, upstream: up, open: open, rules: opts.Rules, inTunnels: inTunnels.Handler, replays: replays, tunnelTo: webSockets.tunnelTo, programs: programs, breakpoints: opts.Breakpoints})
 	return &Engine{
 		proxy: p, tunnels: tunnels, webSockets: webSockets, upstream: up, open: open,
 		ca: opts.CA, serving: make(chan struct{}), replays: replays, guard: guard,

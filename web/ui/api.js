@@ -47,6 +47,11 @@ export async function loadDetail(id, signal) {
   return (await get(`/api/sessions/${id}`, signal)).json();
 }
 
+// loadCalls gets the tokens and the cost of calls to language models.
+export async function loadCalls(ids) {
+  return (await get(`/api/calls?ids=${ids.join(',')}`)).json();
+}
+
 // loadMessages gets the WebSocket messages after the one with this number.
 export async function loadMessages(id, after, signal) {
   return (await get(`/api/sessions/${id}/messages?after=${after}`, signal)).json();

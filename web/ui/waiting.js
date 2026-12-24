@@ -7,7 +7,7 @@ import { element } from './dom.js';
 import { asNewRequest, Edits, formOf, hasText, lostText } from './edits.js';
 import { MessageFields } from './message-fields.js';
 import { timeLeft } from './message-form.js';
-import { showToast } from './toast.js';
+import { endReturning, showToast } from './toast.js';
 
 export class Waiting {
   // onGone hears that this part of an exchange does not wait any more. onShowLost
@@ -126,6 +126,7 @@ export class Waiting {
   offerLost() {
     showToast(lostText(this.lost), {
       button: 'Show them',
+      returns: true,
       onUndo: () => {
         const edit = this.lost.shift();
         this.onShowLost(edit.draft.id);
@@ -168,6 +169,7 @@ export class Waiting {
   reset() {
     this.draft = null;
     this.lost = [];
+    endReturning();
     this.edits.clear();
     this.hide();
   }
@@ -251,7 +253,7 @@ export class Waiting {
   }
 
   async decide(decision) {
-    const { draft } = this;
+    const { draft, loading } = this;
     if (!draft || this.locked || this.ended) return;
     this.fields.showProblem('');
     const edit = this.edit();
@@ -274,7 +276,8 @@ export class Waiting {
       if (this.ended) return;
       showToast(`The ${draft.part} of #${draft.id} went on before that.`);
     }
-    if (this.draft && this.draft !== draft) return;
+    // The user can be somewhere else already, where a form is open or on its way.
+    if (this.loading !== loading || (this.draft && this.draft !== draft)) return;
     this.draft = null; // so that hide keeps nothing
     this.hide();
     this.onGone(draft.id, draft.part);

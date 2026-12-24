@@ -18,6 +18,7 @@ func TestRulesRoundTrip(t *testing.T) {
 		Method: "GET", URL: "http://localhost:3000/users", Status: 200, Server: "a.test:443",
 		Rules:  []store.RuleUse{{Name: "To my server"}, {Name: "Mock", Note: "a note"}},
 		Answer: "mock", AskedURL: "https://api.example.com/users?token=query-secret", Replay: &store.Replay{Of: 3},
+		Sender: store.KnownSender(store.Process{Name: "node.exe", PID: 5}),
 	}
 	var raw bytes.Buffer
 	if _, err := ExportFiltered([]store.Session{s}, &raw, filter.Filter{}, nil); err != nil {
@@ -33,6 +34,10 @@ func TestRulesRoundTrip(t *testing.T) {
 	}
 	if g.Replay == nil || g.Replay.Of != 0 {
 		t.Errorf("replay = %+v, but its ID is from another run", g.Replay)
+	}
+
+	if process := g.Sender.Process(); process != (store.Process{Name: "node.exe"}) { // a PID of another run says nothing
+		t.Errorf("process = %+v", process)
 	}
 
 	raw.Reset()
@@ -85,5 +90,20 @@ func TestReplaySecretsAreMasked(t *testing.T) {
 	var out bytes.Buffer
 	if err := Export([]store.Session{s}, &out); err != nil || strings.Contains(out.String(), "k3y-abcde") {
 		t.Errorf("%v, %s", err, out.String())
+	}
+}
+
+// A file can say anything, and the name goes into every list.
+func TestImportLimitsTheNameOfAProgram(t *testing.T) {
+	for length, want := range map[int]int{maxProcessName: maxProcessName, maxProcessName + 1: 0} {
+		entry := Entry{Process: strings.Repeat("x", length)}
+		entry.Request.Method, entry.Request.URL = "GET", "http://a.test/"
+		s, err := newSession(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(s.Sender.Process().Name); got != want {
+			t.Errorf("of %d bytes, %d are kept", length, got)
+		}
 	}
 }

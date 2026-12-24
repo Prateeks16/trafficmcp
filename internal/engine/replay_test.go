@@ -145,3 +145,24 @@ func TestReplayHidesSecretsFromRules(t *testing.T) {
 		t.Errorf("stored %q, %+v", s.ResponseBody, s.Rules)
 	}
 }
+
+// The same goes for ordinary requests, whose secrets are masked too.
+func TestRequestHidesSecretsFromRules(t *testing.T) {
+	server := startServer(t, false, false, echo)
+	set, st, client := startWithRules(t)
+	if _, err := set.Add(rules.Rule{By: rules.Agent, Match: rules.Match{Host: server.host}, Actions: rules.Actions{
+		ReplaceInResponse: []redact.Replacement{{Old: "correct", New: "found"}},
+	}}, rules.Usual); err != nil {
+		t.Fatal(err)
+	}
+	request := newRequest(t, "POST", server.URL, "you said correct-horse")
+	request.Header.Set("X-Api-Key", "correct-horse")
+	res, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if s := waitForSession(t, st); string(s.ResponseBody) != "you said correct-horse" || !strings.Contains(s.Rules[0].Note, "not in it") {
+		t.Errorf("stored %q, %+v", s.ResponseBody, s.Rules)
+	}
+}

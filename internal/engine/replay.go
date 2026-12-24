@@ -17,6 +17,8 @@ import (
 
 	"github.com/Prateeks16/trafficmcp/internal/hosts"
 	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/trafficmcp/internal/rules"
+	"github.com/Prateeks16/trafficmcp/internal/secrets"
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
@@ -69,12 +71,19 @@ func (c *capture) isAgents(f *proxy.Flow) bool {
 	return sent != nil && !sent.mark.ByUser
 }
 
-// secrets are those that an agent must not find out from this flow.
-func (c *capture) secrets(f *proxy.Flow) *redact.Secrets {
+// secrets are those that the owner of a rule must not find out from this flow.
+// The user can see everything.
+func (c *capture) secrets(f *proxy.Flow, rule *rules.Active) *redact.Secrets {
+	if rule.By != rules.Agent {
+		return nil
+	}
 	if sent := c.replayOf(f); sent != nil {
 		return sent.mark.Secrets
 	}
-	return nil
+	return secrets.Of(store.Session{
+		URL: f.Request.URL.String(), RequestHeader: f.Request.Header,
+		RequestBody: f.Request.Body, RequestSize: int64(len(f.Request.Body)),
+	}, c.rules.Mask())
 }
 
 // hideFromAgent adds to the secrets of a replay. Rules of the user can put new

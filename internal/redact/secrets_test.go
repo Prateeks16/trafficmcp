@@ -2,6 +2,8 @@ package redact
 
 import (
 	"errors"
+	"fmt"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -211,5 +213,115 @@ func TestSecretsOfLogins(t *testing.T) {
 	}
 	if got := New([]string{"X-Api-Key"}).SecretsInHeaders(map[string][]string{"X-Api-Key": {"shown"}, "X-Key-Id": {"1"}}); len(got) != 0 {
 		t.Errorf("the user wants to see %q", got)
+	}
+}
+
+// If a part of a known secret has the look of a token, the rest is still secret.
+func TestKnownWithTheLookOfAToken(t *testing.T) {
+	for _, secret := range []string{
+		"sk-abcdefghijklmnopqrstuv.TAILwxyz9876", "ghp_abcdefghijklmnopqrst+TAILwxyz9876",
+		"eyJhbGciOiJIUzI1.abc.def:TAILwxyz9876", "p4ss?token=abc TAILwxyz9876", "START1234 sk-abcdefghijklmnopqrstuv",
+	} {
+		r := New(nil).With(NewSecrets([]string{secret}))
+		want := fmt.Sprintf("wrong key: [masked, %d chars] sorry", len(secret))
+		if got := r.Text("wrong key: " + secret + " sorry"); got != want {
+			t.Errorf("%s: got %q, want %q", secret, got, want)
+		}
+		if got := r.URL("/?q=" + url.QueryEscape("a "+secret+" b")); strings.Contains(got, "TAIL") || strings.Contains(got, "START") {
+			t.Errorf("%s in a query: got %q", secret, got)
+		}
+	}
+	// Here the two overlap, and neither has all of the other.
+	r := New(nil).With(NewSecrets([]string{"secret Bearer abcd"}))
+	if got := r.Text("my secret Bearer abcdefgh1234 ok"); got != "my [masked, 26 chars] ok" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// Text undoes the codes of a query value with a second secret in it, also if one of
+// them is not valid. The known secret must be found in that form too.
+func TestKnownWithABadCode(t *testing.T) {
+	const secret = "100%Zq7Zq8Zq9+x y"
+	r := New(nil).With(NewSecrets([]string{secret}))
+	got := r.Body("a="+secret+"AKIAABCDEFGHIJKLMNOP", "application/x-www-form-urlencoded")
+	if strings.Contains(got, "Zq7") {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestSecretsAfterAScheme(t *testing.T) {
+	for name, value := range map[string]string{
+		"X-Auth-Token": "Bearer hunter2hunter2", "X-Api-Key": "Own hunter2hunter2", "Authorization": "Bearer hunter2hunter2",
+		"Proxy-Authorization": "MyScheme id hunter2hunter2", "X-Authorization": "Bearer hunter2hunter2",
+	} {
+		if got := New(nil).SecretsInHeaders(map[string][]string{name: {value}}); !slices.Contains(got, "hunter2hunter2") {
+			t.Errorf("%s: got %q", name, got)
+		}
+		if got := New([]string{name}).SecretsInHeaders(map[string][]string{name: {value}}); len(got) != 0 {
+			t.Errorf("the user wants to see %s, but got %q", name, got)
+		}
+	}
+}
+
+// A text that was cut can end inside of a secret.
+func TestCut(t *testing.T) {
+	r := New(nil).With(NewSecrets([]string{"k3y-of-header/long-secret", strings.Repeat("0123456789", 100)}))
+	for text, want := range map[string]string{
+		"wrong: k3y-of-header/long":                          "wrong: [masked, 18 chars]",
+		"wrong: k3y-of-header%2Flong":                        "wrong: [masked, 20 chars]", // in another form
+		"wrong: k3y-o":                                       "wrong: k3y-o",              // too short to be a sign
+		"wrong: k3y-of-header/long, no":                      "wrong: k3y-of-header/long, no",
+		"wrong: k3y-of-header/long-secret":                   "wrong: [masked, 25 chars]",
+		"wrong: " + strings.Repeat("0123456789", 50) + "012": "wrong: [masked, 503 chars]",
+	} {
+		if got := r.Cut(true).Text(text); got != want {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+	}
+	if text := "wrong: k3y-of-header/long"; r.Cut(true).Cut(false).Text(text) != text || r.Text(text) != text {
+		t.Error("the start of a secret is masked in a text that is complete")
+	}
+	if got := r.Cut(true).URL("/?q=a%20k3y-of-head"); strings.Contains(got, "k3y") {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestLongSecretsAreFast(t *testing.T) {
+	const size = 500_000
+	many := make([]string, 50_000)
+	for i := range many {
+		many[i] = fmt.Sprintf("secret<%d>", i)
+	}
+	for name, secrets := range map[string][]string{
+		"one letter": {strings.Repeat("a", size)}, "two letters": {strings.Repeat("ab", size/2)},
+		"escapes": {strings.Repeat("%25", size/3)}, "many": many,
+		"no text": {strings.Repeat("\x80", size)}, "no text, escaped": {strings.Repeat("%80", size/3)},
+	} {
+		start := time.Now()
+		text := "<" + strings.Join(secrets, "\n") + ">"
+		got := New(nil).With(NewSecrets(secrets)).Text(text)
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("%s took %v", name, took)
+		}
+		if len(got) > 25*len(secrets) {
+			t.Errorf("%s: %d bytes are left, starting with %.100q", name, len(got), got)
+		}
+	}
+}
+
+// A request can be made of nothing but secrets, and each one has many forms.
+func TestFormsHaveALimit(t *testing.T) {
+	var secrets []string
+	for i := range 20_000 {
+		secrets = append(secrets, fmt.Sprintf(`<"%d&%s">`, i, strings.Repeat("ü/", 20)))
+	}
+	s := NewSecrets(secrets)
+	if size := s.Size(); size > 10<<20 {
+		t.Errorf("%d bytes are kept", size)
+	}
+	for _, secret := range []string{secrets[0], secrets[19_999]} {
+		if got := New(nil).With(s).Text("x " + secret); strings.Contains(got, "ü") {
+			t.Errorf("got %q", got)
+		}
 	}
 }

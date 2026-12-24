@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
 )
 
 const defaultListLimit = 50
@@ -20,7 +19,7 @@ type listArgs struct {
 	Before uint64 `json:"before,omitempty" jsonschema:"list only requests with a lower ID than this, to see older ones"`
 }
 
-func (t *tools) listRequests(_ context.Context, args listArgs) (string, error) {
+func (t *tools) listRequests(ctx context.Context, args listArgs) (string, error) {
 	f, err := filter.Parse(args.Filter)
 	if err != nil {
 		return "", err
@@ -34,6 +33,10 @@ func (t *tools) listRequests(_ context.Context, args listArgs) (string, error) {
 	shown, oldest := 0, uint64(0)
 	sessions := t.source.Since(0)
 	for i := len(sessions) - 1; i >= 0; i-- { // newest first
+		// The secrets of each request are searched once, which can take a while.
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		if args.Before != 0 && sessions[i].ID >= args.Before {
 			continue
 		}
@@ -45,7 +48,7 @@ func (t *tools) listRequests(_ context.Context, args listArgs) (string, error) {
 			fmt.Fprintf(&out, "There are older ones: call list_requests again with before=%d.\n", oldest)
 			return out.String(), nil
 		}
-		fmt.Fprintln(&out, summary.Line(s))
+		fmt.Fprintln(&out, t.line(s))
 		shown, oldest = shown+1, s.ID
 	}
 	if shown == 0 {
@@ -69,7 +72,7 @@ type changesArgs struct {
 	Filter string `json:"filter,omitempty" jsonschema:"for example: method:POST -host:google.com"`
 }
 
-func (t *tools) changesSince(_ context.Context, args changesArgs) (string, error) {
+func (t *tools) changesSince(ctx context.Context, args changesArgs) (string, error) {
 	f, err := filter.Parse(args.Filter)
 	if err != nil {
 		return "", err
@@ -79,6 +82,9 @@ func (t *tools) changesSince(_ context.Context, args changesArgs) (string, error
 	next := t.checkCursor(args.Cursor)
 	shown := 0
 	for _, session := range t.source.Since(next) {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		if shown == changesPerCall {
 			out.WriteString("There are more: call changes_since again with this cursor.\n")
 			break
@@ -87,7 +93,7 @@ func (t *tools) changesSince(_ context.Context, args changesArgs) (string, error
 		// this session again.
 		next = session.ID
 		if s, ok := t.match(f, session); ok {
-			fmt.Fprintln(&out, summary.Line(s))
+			fmt.Fprintln(&out, t.line(s))
 			shown++
 		}
 	}
