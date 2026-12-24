@@ -42,6 +42,11 @@ export async function loadDetail(id, signal) {
   return (await get(`/api/sessions/${id}`, signal)).json();
 }
 
+// loadMessages gets the WebSocket messages after the one with this number.
+export async function loadMessages(id, after, signal) {
+  return (await get(`/api/sessions/${id}/messages?after=${after}`, signal)).json();
+}
+
 export async function loadCurl(id) {
   return (await (await get(`/api/sessions/${id}/curl`)).text()).trimEnd();
 }

@@ -13,4 +13,4 @@ coverage.*
 /bench/apps/*/.bin/
 /bench/apps/*/logs/
 /bench/apps/*/.data/
-/bench/results/
+/bench/results*/

@@ -22,6 +22,8 @@
 //	GET /api/sessions/{id}/body/{part}?raw=1       a body as it was captured;
 //	                                               part is request or response
 //	GET /api/sessions/{id}/curl                    a curl command that repeats it
+//	GET /api/sessions/{id}/messages?after=N        the messages of a WebSocket
+//	                                               connection after number N
 //	GET /api/stream?filter=F&since=N               new rows, as they arrive
 //	GET /api/har?filter=F&unmask=1                  export HAR (masked by default)
 //	POST /api/har                                  import a HAR request body

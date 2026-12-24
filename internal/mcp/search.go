@@ -87,7 +87,10 @@ func (t *tools) searchSession(s store.Session, pattern *regexp.Regexp) (string, 
 	if hit, ok := t.searchBody(s, partRequest, pattern); ok {
 		return hit, true
 	}
-	return t.searchBody(s, partResponse, pattern)
+	if hit, ok := t.searchBody(s, partResponse, pattern); ok {
+		return hit, true
+	}
+	return t.searchMessages(s, pattern)
 }
 
 func (t *tools) searchBody(s store.Session, part string, pattern *regexp.Regexp) (string, bool) {

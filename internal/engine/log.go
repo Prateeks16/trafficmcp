@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"io"
+	"log"
 	"strings"
 
 	"github.com/sirupsen/logrus"
@@ -17,6 +19,14 @@ func SetVerbose(verbose bool) {
 	}
 	logrus.SetLevel(logrus.WarnLevel)
 	logrus.SetFormatter(&shortFormatter{})
+}
+
+// Silence drops all log messages, for a program that shares its terminal with
+// another one. The level must stay as it is: tlsFailures learns from the errors
+// that go-mitmproxy logs. net/http uses the logger of the standard library.
+func Silence() {
+	logrus.SetOutput(io.Discard)
+	log.SetOutput(io.Discard)
 }
 
 // shortFormatter leaves out the stack traces that go-mitmproxy adds to ordinary

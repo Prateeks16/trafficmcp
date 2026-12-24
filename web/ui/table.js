@@ -192,6 +192,16 @@ export class Table {
     }
   }
 
+  // update shows a row that has changed, such as a WebSocket that has closed.
+  update(row) {
+    const index = this.rows.findIndex((each) => each.id === row.id);
+    if (index < 0) return;
+    this.rows[index] = row;
+    this.elements.get(row.id)?.remove();
+    this.elements.delete(row.id);
+    this.planRender();
+  }
+
   // reset forgets everything. After a restart of trafficmcp, the IDs start again,
   // and an old row must not be taken for a new one with the same ID.
   reset() {
@@ -213,8 +223,8 @@ function rowElement(row) {
     element('span', '', row.host),
     path,
     element('span', 'dim', row.type || '-'),
-    element('span', 'number', formatSize(row.response_size)),
-    element('span', 'number', formatDuration(row.duration_ms)),
+    element('span', 'number', row.open ? '-' : formatSize(row.response_size)),
+    element('span', 'number', row.open ? 'open' : formatDuration(row.duration_ms)),
   ];
   for (const cell of cells) cell.setAttribute('role', 'gridcell');
 

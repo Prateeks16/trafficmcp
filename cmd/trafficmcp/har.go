@@ -55,20 +55,29 @@ func exportHAR(ctx context.Context, args []string) error {
 		_, err := io.Copy(os.Stdout, response.Body)
 		return err
 	}
-	return saveHAR(*path, response.Body)
+	return saveHAR(*path, func(file io.Writer) error {
+		_, err := io.Copy(file, response.Body)
+		return err
+	})
 }
 
-func saveHAR(path string, body io.Reader) error {
+// saveHAR writes to another file first and renames it at the end, so that a
+// problem halfway never leaves half a HAR behind. If only the new name does not
+// work, such as on Windows while another program has that file open, the HAR
+// stays where it is, and the error says where.
+func saveHAR(path string, write func(io.Writer) error) error {
 	file, err := os.CreateTemp(filepath.Dir(path), ".trafficmcp-*.har")
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
-	_, err = io.Copy(file, body)
-	if err := errors.Join(err, file.Close()); err != nil {
+	if err := errors.Join(write(file), file.Close()); err != nil {
+		os.Remove(file.Name())
 		return err
 	}
-	return os.Rename(file.Name(), path)
+	if err := os.Rename(file.Name(), path); err != nil {
+		return fmt.Errorf("%w; the requests are in %s instead", err, file.Name())
+	}
+	return nil
 }
 
 func importHAR(ctx context.Context, args []string) error {

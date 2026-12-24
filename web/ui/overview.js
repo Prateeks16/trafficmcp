@@ -264,7 +264,10 @@ function summarize(rows, windowMS, now) {
     else stats.classes[Math.min(5, Math.floor(row.status / 100))]++;
     if (kind === 'server') stats.server++;
     if (kind === 'client') stats.client++;
-    if (!row.failed) {
+    // A WebSocket connection stays open on purpose, so its time says nothing
+    // about how fast the server is.
+    const timed = !row.failed && row.type !== 'websocket';
+    if (timed) {
       stats.durations.push(row.duration_ms);
       if (!stats.slowest || row.duration_ms > stats.slowest.duration_ms) stats.slowest = row;
     }
@@ -285,7 +288,7 @@ function summarize(rows, windowMS, now) {
     }
     host.count++;
     if (kind !== 'ok') host[kind]++;
-    if (!row.failed) host.durations.push(row.duration_ms);
+    if (timed) host.durations.push(row.duration_ms);
     if (known) {
       host.last = Math.max(host.last, row.start_ms);
       const cell = host.lane[Math.min(laneSlices - 1, Math.max(0, Math.floor((row.start_ms - from) / laneMS)))];

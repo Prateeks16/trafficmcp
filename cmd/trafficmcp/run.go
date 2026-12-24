@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -28,7 +29,7 @@ import (
 	"github.com/Prateeks16/trafficmcp/internal/store"
 )
 
-// settings are the flags that "start" and "mcp" have in common.
+// settings are the flags that the commands with a proxy have in common.
 type settings struct {
 	listen             string
 	api                string
@@ -38,6 +39,8 @@ type settings struct {
 	maxMemory, maxDisk string
 	passthrough        string
 	noAutoPassthrough  bool
+	upstream           string
+	upstreamBypass     string
 }
 
 func (s *settings) register(flags *flag.FlagSet) {
@@ -45,8 +48,12 @@ func (s *settings) register(flags *flag.FlagSet) {
 	flags.StringVar(&s.api, "api", defaultAPI, "`address` of the web UI, the API and the MCP server, on this machine only")
 	flags.BoolVar(&s.systemProxy, "system-proxy", false, "make browsers and other programs of this user use the proxy, until trafficmcp ends")
 	s.registerCapture(flags)
+	s.registerOutput(flags)
+}
+
+func (s *settings) registerOutput(flags *flag.FlagSet) {
 	flags.BoolVar(&s.verbose, "v", false, "log everything the proxy engine does")
-	flags.Func("unmask", "show agents the value of the header or field with this `name`, such as X-Api-Key; can be repeated",
+	flags.Func("unmask", "do not mask the value of the header or field with this `name`, such as X-Api-Key; can be repeated",
 		func(name string) error {
 			s.unmask = append(s.unmask, name)
 			return nil
@@ -57,7 +64,29 @@ func (s *settings) registerCapture(flags *flag.FlagSet) {
 	flags.StringVar(&s.maxMemory, "max-memory", "1GB", "memory cap for retained sessions in bytes or KB, MB, GB")
 	flags.StringVar(&s.maxDisk, "max-disk", "4GB", "disk cap for retained bodies in bytes or KB, MB, GB")
 	flags.StringVar(&s.passthrough, "passthrough", "", "comma-separated hosts or *.domain patterns to tunnel")
+	flags.StringVar(&s.upstream, "upstream", "", "send everything through another proxy at this `address`, http://user:password@host:port; the variable "+upstreamVariable+" does the same, and keeps the password out of the command line")
+	flags.StringVar(&s.upstreamBypass, "upstream-bypass", "", "comma-separated hosts or *.domain patterns to reach without the upstream proxy")
 	flags.BoolVar(&s.noAutoPassthrough, "no-auto-passthrough", false, "keep trying to decrypt hosts after a client rejects TLS")
+}
+
+// upstreamVariable is for the password of the upstream proxy. Everybody on this
+// machine can see the command line of a program, but not its variables.
+const upstreamVariable = "TRAFFICMCP_UPSTREAM"
+
+// upstreamProxy returns the upstream proxy, or nil if the user wants none.
+func (s settings) upstreamProxy() (*url.URL, error) {
+	name, text := "-upstream", s.upstream
+	if text == "" {
+		name, text = upstreamVariable, os.Getenv(upstreamVariable)
+	}
+	if text == "" {
+		return nil, nil
+	}
+	proxy, err := engine.ParseUpstream(text)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return proxy, nil
 }
 
 func readCap(text string, fallback int64) (int64, error) {
@@ -95,26 +124,18 @@ func setMemoryLimit(maxMemory int64) func() {
 	return func() { debug.SetMemoryLimit(previous) }
 }
 
-// app is a complete trafficmcp: the proxy, and one web server for the UI, the
-// API and MCP.
-type app struct {
+// capture is the part of trafficmcp that records: the proxy, and the store that
+// it fills.
+type capture struct {
 	sessions           *store.Store
 	proxy              *engine.Engine
 	proxyListener      net.Listener
-	api                *http.Server
-	apiListener        net.Listener
-	mcp                *sdk.Server
 	ca                 *ca.CA
 	restoreMemoryLimit func()
 }
 
-// newApp prepares the proxy and servers. It owns apiListener even if setup fails.
-func newApp(s settings, apiListener net.Listener) (result *app, err error) {
-	defer func() {
-		if err != nil {
-			apiListener.Close()
-		}
-	}()
+// newCapture prepares the proxy and opens its port.
+func newCapture(s settings) (result *capture, err error) {
 	engine.SetVerbose(s.verbose)
 	authority, err := openCA()
 	if err != nil {
@@ -132,6 +153,10 @@ func newApp(s settings, apiListener net.Listener) (result *app, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("read passthrough.txt: %w", err)
 	}
+	upstream, err := s.upstreamProxy()
+	if err != nil {
+		return nil, err
+	}
 	sessions, err := store.Open(maxMemory, maxDisk)
 	if err != nil {
 		return nil, err
@@ -143,46 +168,83 @@ func newApp(s settings, apiListener net.Listener) (result *app, err error) {
 	}()
 	proxy, err := engine.New(engine.Options{
 		CA: authority, Store: sessions, Passthrough: patterns, NoAutoPassthrough: s.noAutoPassthrough,
+		Upstream: upstream, UpstreamBypass: strings.Split(s.upstreamBypass, ","),
 	})
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			proxy.Close()
+		}
+	}()
 	proxyListener, err := loopback.Listen(s.listen)
 	if err != nil {
 		return nil, fmt.Errorf("-listen: %w", err)
 	}
-
-	mask := redact.New(s.unmask)
-	mcpServer := mcp.NewServer(mcp.Options{
-		Source:   sessions,
-		Redactor: mask,
-		ProxyURL: "http://" + proxyListener.Addr().String(),
-		CertPath: authority.CertPath(),
-	})
-	return &app{
+	if upstream != nil && engine.PointsTo(upstream, proxyListener.Addr()) {
+		proxyListener.Close()
+		return nil, fmt.Errorf("the upstream proxy is this trafficmcp itself, at %s", proxyListener.Addr())
+	}
+	return &capture{
 		sessions:           sessions,
 		proxy:              proxy,
 		proxyListener:      proxyListener,
-		api:                api.NewServer(sessions, mcp.NewHTTPHandler(mcpServer), mask),
-		apiListener:        apiListener,
-		mcp:                mcpServer,
 		ca:                 authority,
 		restoreMemoryLimit: setMemoryLimit(maxMemory),
 	}, nil
 }
 
+func (c *capture) close() {
+	c.proxyListener.Close()
+	c.sessions.Close()
+	c.restoreMemoryLimit()
+}
+
+// app is a complete trafficmcp: the proxy, and one web server for the UI, the
+// API and MCP.
+type app struct {
+	*capture
+	api         *http.Server
+	apiListener net.Listener
+	mcp         *sdk.Server
+}
+
+// newApp prepares the proxy and servers. It owns apiListener even if setup fails.
+func newApp(s settings, apiListener net.Listener) (*app, error) {
+	proxy, err := newCapture(s)
+	if err != nil {
+		apiListener.Close()
+		return nil, err
+	}
+	mask := redact.New(s.unmask)
+	mcpServer := mcp.NewServer(mcp.Options{
+		Source:   proxy.sessions,
+		Redactor: mask,
+		ProxyURL: "http://" + proxy.proxyListener.Addr().String(),
+		CertPath: proxy.ca.CertPath(),
+	})
+	return &app{
+		capture:     proxy,
+		api:         api.NewServer(proxy.sessions, mcp.NewHTTPHandler(mcpServer), mask),
+		apiListener: apiListener,
+		mcp:         mcpServer,
+	}, nil
+}
+
 // closeListeners also works before serve starts, such as when device setup fails.
 func (a *app) closeListeners() {
-	a.proxyListener.Close()
 	a.apiListener.Close()
-	a.sessions.Close()
-	a.restoreMemoryLimit()
+	a.capture.close()
 }
 
 // printAddresses tells the user where everything is.
 func (a *app) printAddresses(out io.Writer) {
 	fmt.Fprintf(out, "Web UI:         http://%s/\n", a.apiListener.Addr())
 	fmt.Fprintf(out, "Proxy:          http://%s\n", a.proxyListener.Addr())
+	if upstream := a.proxy.Upstream(); upstream != "" {
+		fmt.Fprintf(out, "Upstream proxy: %s\n", upstream)
+	}
 	fmt.Fprintf(out, "API:            http://%s/api/changes\n", a.apiListener.Addr())
 	fmt.Fprintf(out, "MCP server:     http://%s/mcp\n", a.apiListener.Addr())
 	fmt.Fprintf(out, "CA certificate: %s\n", a.ca.CertPath())

@@ -4,6 +4,7 @@
 // until Ctrl-C.
 // "trafficmcp mcp" is what an agent starts: an MCP server on stdin and stdout.
 // "trafficmcp changes" asks a running proxy what it has captured.
+// "trafficmcp record" runs one command and saves its requests as a HAR file.
 //
 // The others help to get traffic into the proxy. "trafficmcp trust" and
 // "untrust" are about the CA certificate, "trafficmcp env" sets up a terminal,
@@ -40,6 +41,7 @@ const usage = `Usage:
   trafficmcp mcp       run the MCP server for an agent, and the proxy if needed
   trafficmcp changes   list what a running proxy has captured
   trafficmcp har       export or import a HAR file
+  trafficmcp record    run a command, and save its requests as a HAR file
   trafficmcp version   print build information
 
   trafficmcp trust     make this system trust the CA certificate (-status: ask)
@@ -73,6 +75,8 @@ func main() {
 		err = harCommand(ctx, args)
 	case "changes":
 		err = changes(args)
+	case "record":
+		os.Exit(record(ctx, args)) // with the exit code of the command it ran
 	case "trust":
 		err = trust(args)
 	case "untrust":
@@ -245,13 +249,24 @@ func forwardMCP(ctx context.Context, s settings, portErr error) error {
 	}
 
 	fmt.Fprintf(os.Stderr, "Using the trafficmcp that already runs at %s.\n", endpoint)
+	printIgnored(os.Stderr, s)
+	return mcp.ServeStdio(ctx, server)
+}
+
+// printIgnored names the settings that only the trafficmcp that already runs
+// could follow.
+func printIgnored(out io.Writer, s settings) {
 	if len(s.unmask) > 0 {
-		fmt.Fprintln(os.Stderr, "Its own flags decide what is masked, so -unmask has no effect here.")
+		fmt.Fprintln(out, "Its own flags decide what is masked, so -unmask has no effect here.")
 	}
 	if s.systemProxy {
-		fmt.Fprintln(os.Stderr, "-system-proxy has no effect here either. Stop that trafficmcp, and start it with this flag.")
+		fmt.Fprintln(out, "-system-proxy has no effect here either. Stop that trafficmcp, and start it with this flag.")
 	}
-	return mcp.ServeStdio(ctx, server)
+	if s.upstream != "" {
+		fmt.Fprintln(out, "-upstream has no effect here. Stop that trafficmcp, and start it with this flag.")
+	} else if os.Getenv(upstreamVariable) != "" {
+		fmt.Fprintln(out, upstreamVariable+" has no effect here, unless that trafficmcp was started with it too.")
+	}
 }
 
 func changes(args []string) error {

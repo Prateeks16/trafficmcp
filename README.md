@@ -86,6 +86,35 @@ It detects the shell. If it is wrong, name the shell, as in `trafficmcp env -she
 
 Programs also learn from these variables which certificates to trust, so you do not need `trafficmcp trust` for Node.js, Python and most others. Many of them use the given file *instead of* their own list. With only our CA in it, they could not reach any server without the proxy. So they get `trafficmcp-bundle.pem`, which has the root certificates of your system as well. It is made again after 7 days. curl and Git on Windows need a bit more, see [Known limits](#known-limits).
 
+### One command: `trafficmcp record`
+
+This runs a command with the same variables, and saves its requests as a [HAR file](#har-files) when it ends. It needs no other terminal and no running trafficmcp, so it also fits into scripts and CI jobs:
+
+```sh
+trafficmcp record -har out.har -- npm test
+```
+
+```
+trafficmcp: 42 requests, 3 failed, saved to out.har
+```
+
+- Without `-har`, the file is `trafficmcp.har`. It is also saved if the command fails or is interrupted. If it cannot be replaced at the end, for example because another program has it open, a message names the file that has the requests instead.
+- "Failed" counts what the web UI counts: a status of 400 or more, or no answer.
+- Secrets in text are masked, as in every [HAR export](#har-files). `-unmask-all` saves the original values. `-unmask`, `-passthrough`, `-upstream`, `-max-memory` and `-max-disk` work as for `start`.
+- Requests to `localhost` go past the proxy, unless you add `-local`. Programs written in Go never use a proxy for `localhost`, not even with `-local`. For them, use a host name of your own that points to `127.0.0.1`. With `-upstream`, name it in `-upstream-bypass` too.
+- Programs that ignore the proxy variables are not recorded. If nothing was recorded, a message says so.
+
+The exit code is that of the command, so a failed test still fails the CI job. Four codes are different:
+
+| Exit code | Meaning |
+| --- | --- |
+| 125 | trafficmcp itself failed, for example because it could not save the file |
+| 126 | the command was found, but could not be started |
+| 127 | the command was not found |
+| 128 + n | signal n ended the command (Linux and macOS) |
+
+In GitHub Actions, keep the file with `actions/upload-artifact` and `if: always()`. The `record` job in [ci.yml](.github/workflows/ci.yml) is an example.
+
 ### Browsers: `trafficmcp trust` and `-system-proxy`
 
 ```sh
@@ -181,6 +210,14 @@ The box at the top filters both views. All terms must match:
 
 Headers are sorted by name. The order in which they were sent is not known.
 
+## WebSocket
+
+A WebSocket connection (`ws://` or `wss://`) appears as soon as it is open, with the status 101 and the type `websocket`. The **Messages** tab shows what went over it, and new messages while it stays open. The filter `type:websocket` finds these connections.
+
+trafficmcp keeps the newest 1,000 messages of each connection, up to 1 MiB together, and the first 64 KiB of each message. The counts and sizes include all messages. The table shows a connection as `open` until you select it or refresh (`R`).
+
+The client and the server agree on everything between themselves, such as cookies, the subprotocol, or a refusal like 401. There is one exception: trafficmcp takes the offer to compress messages (`Sec-WebSocket-Extensions`) out of the request, so that it can read them. The captured request still shows it.
+
 ## HAR files
 
 Use **Export HAR** to download the sessions that match the current web filter. Use **Import HAR** to open a HAR from Chrome DevTools, Firefox or another trafficmcp instance. Imported sessions get new IDs and appear as `imported` in the table and the changes feed.
@@ -192,7 +229,7 @@ trafficmcp har export -o login.har method:POST host:example.com
 trafficmcp har import login.har
 ```
 
-Without `-o`, the CLI writes the HAR to stdout and reports the masking mode on stderr. HAR exports use the same masking rules as MCP for text. Binary payloads are included. Use `har export -unmask` or `GET /api/har?unmask=1` when you need original values. The loopback API accepts a HAR up to 512 MiB in `POST /api/har`. WebSocket entries retain their handshake details. Imports skip malformed entries and unsupported schemes such as `data:`, and report both counts plus the first skip reason. A damaged JSON stream stops the import and leaves any earlier entries in the session list.
+Without `-o`, the CLI writes the HAR to stdout and reports the masking mode on stderr. HAR exports use the same masking rules as MCP for text. Binary payloads are included. Use `har export -unmask` or `GET /api/har?unmask=1` when you need original values. The loopback API accepts a HAR up to 512 MiB in `POST /api/har`. WebSocket messages are stored as Chrome does it, in `_webSocketMessages`, and an import brings them back. Imports skip malformed entries and unsupported schemes such as `data:`, and report both counts plus the first skip reason. A damaged JSON stream stops the import and leaves any earlier entries in the session list.
 
 ## Capture storage
 
@@ -202,7 +239,7 @@ The process removes its body directory on exit. Startup removes a leftover direc
 
 ## TLS passthrough
 
-Use `-passthrough` with `start`, `mcp` or `phone` to tunnel selected HTTPS hosts:
+Use `-passthrough` with `start`, `mcp`, `phone` or `record` to tunnel selected HTTPS hosts:
 
 ```sh
 trafficmcp start -passthrough login.example.com,*.payments.example.com
@@ -210,7 +247,23 @@ trafficmcp start -passthrough login.example.com,*.payments.example.com
 
 You can also put one pattern per line in `passthrough.txt`, next to the CA certificate. `#` starts a comment. `*.payments.example.com` matches subdomains at any depth. Add `payments.example.com` separately to match that exact host.
 
-When a client rejects the proxy certificate and the host has yet to complete a decrypted handshake in this run, new connections to that host pass through for five minutes. A later rejection after a successful handshake leaves decryption enabled and records a failed CONNECT with a hint about the CA. Pass `-no-auto-passthrough` to `start`, `mcp`, or `phone` to disable this fallback. The configured passthrough list still applies. Each completed tunnel appears as `tunnel` with its host and port, bytes sent and received, duration, and reason (`listed` or `auto`). A tunnel carries encrypted bytes, so it has no captured HTTP headers or bodies.
+When a client rejects the proxy certificate and the host has yet to complete a decrypted handshake in this run, new connections to that host pass through for five minutes. A later rejection after a successful handshake leaves decryption enabled and records a failed CONNECT with a hint about the CA. Pass `-no-auto-passthrough` to any of these commands to disable this fallback. The configured passthrough list still applies. Each completed tunnel appears as `tunnel` with its host and port, bytes sent and received, duration, and reason (`listed` or `auto`). A tunnel carries encrypted bytes, so it has no captured HTTP headers or bodies.
+
+## Upstream proxy
+
+In some networks, the internet can only be reached through a proxy. Tell trafficmcp to use it with `start`, `mcp`, `phone` or `record`:
+
+```sh
+trafficmcp start -upstream http://user:password@proxy.example.com:8080
+```
+
+Or put the address into the variable `TRAFFICMCP_UPSTREAM`. That is better for a password, because other users of the computer may see the command line. Write special characters in it as in a URL, such as `%40` for `@`.
+
+- All traffic takes this way: HTTP, decrypted HTTPS, WebSocket connections and tunnels.
+- `localhost`, names that end in `.localhost`, and loopback addresses such as `127.0.0.1` are reached directly. Other names and addresses of this computer are not known to be local, so list them in `-upstream-bypass`. Add any other host there too: `-upstream-bypass intranet.example.com,*.corp.example.com`, in the same form as for `-passthrough`.
+- The proxy can be an `http://` or `https://` one, without a login or with a user and password (Basic).
+- The password is never shown or stored. If the proxy refuses the login, the failed request says so.
+- `HTTP_PROXY` and `HTTPS_PROXY` are ignored here, because they often point to trafficmcp itself.
 
 ## Connect a coding agent
 
@@ -265,9 +318,9 @@ The agent sees nothing until the program it works on uses the proxy. In the term
 | Tool | What it returns |
 | --- | --- |
 | `list_requests` | captured requests, newest first, one line each |
-| `get_request` | one request and its response: headers, and the start or an outline of each body |
-| `get_body` | any part of a body, as text |
-| `search` | requests that contain a text, with a snippet |
+| `get_request` | one request and its response: headers, and the start or an outline of each body, or the last messages of a WebSocket |
+| `get_body` | any part of a body, or of the list of WebSocket messages, as text |
+| `search` | requests that contain a text, also in WebSocket messages, with a snippet |
 | `changes_since` | what is new since the last call |
 | `wait_for_request` | the next request that matches, as soon as it has finished |
 | `export_curl` | a `curl` command that repeats a request |
@@ -293,7 +346,8 @@ Masking goes by names and known patterns, so it cannot find every secret. One th
 - **The certificate bundle on Windows can miss a root certificate.** Windows downloads some of them only when it first needs them. This can affect a program in a terminal with `trafficmcp env` when it goes around the proxy.
 - **A proxy script (PAC) on macOS** stays active with `-system-proxy`, and can send some hosts around trafficmcp.
 - **An upstream TLS verification failure** is reported in the proxy log. The client still has to trust the origin server when trafficmcp passes the connection through.
-- **WebSocket messages** pass through, but are not captured yet.
+- **WebSocket messages** are never compressed on their way through trafficmcp, so a bug in the compression itself does not show. WebSocket over HTTP/2 is not supported; clients use HTTP/1.1 instead.
+- **An upstream proxy** cannot come from a proxy script (PAC file), use SOCKS, or need a login with NTLM or Kerberos.
 - **`trafficmcp phone` is experimental.** It is untested on real Android devices. iOS is not supported.
 - The proxy and the API accept connections from this machine only.
 

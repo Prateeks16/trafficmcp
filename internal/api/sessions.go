@@ -34,6 +34,7 @@ func (u *ui) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/sessions/{id}", u.serveDetail)
 	mux.HandleFunc("GET /api/sessions/{id}/body/{part}", u.serveRawBody)
 	mux.HandleFunc("GET /api/sessions/{id}/curl", u.serveCurl)
+	mux.HandleFunc("GET /api/sessions/{id}/messages", u.serveMessages)
 	mux.HandleFunc("GET /api/stream", u.serveStream)
 }
 
@@ -59,7 +60,8 @@ type rowJSON struct {
 	Host         string `json:"host"`
 	Path         string `json:"path"` // with the query; cut if it is very long
 	Type         string `json:"type"`
-	RequestSize  int64  `json:"request_size"`
+	Open         bool   `json:"open,omitempty"` // a WebSocket connection that was open when this was sent
+	RequestSize  int64  `json:"request_size"`   // of the body, or of all messages of a WebSocket
 	ResponseSize int64  `json:"response_size"`
 	DurationMS   int64  `json:"duration_ms"`
 	StartMS      int64  `json:"start_ms"` // Unix time in milliseconds; 0 if unknown
@@ -120,6 +122,10 @@ func (u *ui) list(f filter.Filter, before uint64, limit int) listJSON {
 
 func newRow(s store.Session) rowJSON {
 	host, path := hostAndPath(s.URL)
+	sent := s.RequestSize
+	if s.WebSocket != nil {
+		sent = s.WebSocket.SentBytes
+	}
 	return rowJSON{
 		ID:           s.ID,
 		Status:       s.Status,
@@ -127,8 +133,9 @@ func newRow(s store.Session) rowJSON {
 		Host:         host,
 		Path:         shorten(path),
 		Type:         summary.SessionType(s),
-		RequestSize:  s.RequestSize,
-		ResponseSize: s.ResponseSize,
+		RequestSize:  sent,
+		ResponseSize: summary.ReceivedBytes(s),
+		Open:         s.WebSocket != nil && s.WebSocket.Open,
 		DurationMS:   s.Duration.Milliseconds(),
 		StartMS:      unixMilli(s.Start),
 		Failed:       s.Error != "",

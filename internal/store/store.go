@@ -17,6 +17,8 @@ import (
 const DefaultMaxBodyBytes = 1 << 30
 
 // Session is one finished exchange: a request and, if there was one, its response.
+// A WebSocket connection is stored as soon as it is open, and changes until it
+// is closed.
 //
 // The store hands out copies, but the headers and bodies inside them are
 // shared, so treat those as read-only.
@@ -41,6 +43,8 @@ type Session struct {
 	RequestSize  int64
 	ResponseSize int64
 
+	WebSocket *WebSocket // nil if this is not a WebSocket connection
+
 	requestFile, responseFile       bodyFile
 	Imported                        bool
 	RequestDecoded, ResponseDecoded bool
@@ -52,7 +56,7 @@ type Session struct {
 }
 
 func (s *Session) bodyBytes() int64 {
-	return int64(cap(s.RequestBody) + cap(s.ResponseBody))
+	return int64(cap(s.RequestBody)+cap(s.ResponseBody)) + s.WebSocket.memory()
 }
 
 // Store holds sessions in ID order. It is safe for concurrent use.

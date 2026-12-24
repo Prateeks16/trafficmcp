@@ -13,6 +13,9 @@ import (
 // maxBody is how many bytes of a body the API returns.
 const maxBody = 4096
 
+// maxLastMessages is how many WebSocket messages the API returns with a session.
+const maxLastMessages = 20
+
 // sessionJSON is the JSON form of a session. It is separate from store.Session
 // so that the store can change without breaking programs that use the API.
 type sessionJSON struct {
@@ -29,6 +32,8 @@ type sessionJSON struct {
 	Request      messageJSON `json:"request"`
 	// Response is missing if the server never answered.
 	Response *messageJSON `json:"response,omitempty"`
+	// WebSocket has the last messages of a WebSocket connection.
+	WebSocket *webSocketJSON `json:"websocket,omitempty"`
 }
 
 // messageJSON is the part that requests and responses have in common.
@@ -62,6 +67,10 @@ func newSessionJSON(s store.Session) sessionJSON {
 			Headers: s.RequestHeader,
 			Body:    sessionBodyJSON(s, true, s.RequestSize),
 		},
+	}
+	if s.WebSocket != nil {
+		all := s.WebSocket.Sent + s.WebSocket.Received
+		out.WebSocket = newWebSocketJSON(s.WebSocket, all-maxLastMessages)
 	}
 	if s.Status != 0 {
 		out.Response = &messageJSON{

@@ -15,6 +15,12 @@
 //   - DURATION is 84ms below one second, and 1.2s from there on.
 //   - TYPE is a short form of the response Content-Type, or "-" if unknown.
 //
+// For a WebSocket connection, SIZE is the size of all messages received, TYPE is
+// "websocket", and the number of messages in both directions comes at the end,
+// with "open" until the connection is closed:
+//
+//	14 101 GET api.example.com/live 3.4KB 12.0s websocket messages=25 open
+//
 // A failed exchange has one more column at the end. It holds the reason in
 // double quotes, cut to 120 characters:
 //
@@ -42,12 +48,21 @@ func Line(s store.Session) string {
 		status(s.Status),
 		column(s.Method),
 		column(shorten(withoutScheme(s.URL))),
-		Size(s.ResponseSize),
+		Size(ReceivedBytes(s)),
 		duration(s.Duration),
 		column(SessionType(s)),
 	)
 	if s.TunnelReason != "" {
 		line += fmt.Sprintf(" up=%s reason=%s", Size(s.RequestSize), column(s.TunnelReason))
+		if s.Imported {
+			line += " imported"
+		}
+	}
+	if s.WebSocket != nil {
+		line += fmt.Sprintf(" messages=%d", s.WebSocket.Sent+s.WebSocket.Received)
+		if s.WebSocket.Open {
+			line += " open"
+		}
 		if s.Imported {
 			line += " imported"
 		}
@@ -117,10 +132,22 @@ func duration(d time.Duration) string {
 	return fmt.Sprintf("%.1fs", d.Seconds())
 }
 
+// ReceivedBytes is what came from the server: the body, or all the messages of a
+// WebSocket connection.
+func ReceivedBytes(s store.Session) int64 {
+	if s.WebSocket != nil {
+		return s.WebSocket.ReceivedBytes
+	}
+	return s.ResponseSize
+}
+
 // SessionType names the origin or kind of an exchange in the table.
 func SessionType(s store.Session) string {
 	if s.TunnelReason != "" {
 		return "tunnel"
+	}
+	if s.WebSocket != nil {
+		return "websocket"
 	}
 	if s.Imported {
 		return "imported"

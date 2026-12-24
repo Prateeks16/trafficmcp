@@ -25,6 +25,8 @@ type detailJSON struct {
 	Error    string    `json:"error,omitempty"`
 	Request  partJSON  `json:"request"`
 	Response *partJSON `json:"response,omitempty"` // missing if the server never answered
+
+	WebSocket *webSocketJSON `json:"websocket,omitempty"`
 }
 
 // partJSON is a request or a response.
@@ -69,6 +71,7 @@ func newDetail(s store.Session) detailJSON {
 			Headers: sortedHeaders(s.RequestHeader),
 			Body:    newText(s, true),
 		},
+		WebSocket: newWebSocketJSON(s.WebSocket, 0),
 	}
 	if s.Status != 0 {
 		out.Response = &partJSON{

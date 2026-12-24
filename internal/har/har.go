@@ -25,6 +25,31 @@ type Entry struct {
 	Connection   string    `json:"connection,omitempty"`
 	Error        string    `json:"_error,omitempty"`
 	TunnelReason string    `json:"_tunnelReason,omitempty"`
+
+	// These two are what Chrome writes for a WebSocket connection.
+	ResourceType string             `json:"_resourceType,omitempty"`
+	Messages     []WebSocketMessage `json:"_webSocketMessages,omitempty"`
+	WebSocket    *WebSocketTotals   `json:"_webSocketTotals,omitempty"` // ours
+}
+
+// WebSocketMessage is a message in the format of Chrome.
+type WebSocketMessage struct {
+	Type   string  `json:"type"`            // send or receive
+	Time   float64 `json:"time"`            // Unix time in seconds
+	Opcode int     `json:"opcode"`          // 1 is text, 2 is binary
+	Data   string  `json:"data"`            // binary data is in base64
+	Size   int64   `json:"_size,omitempty"` // the full size, if Data was cut
+}
+
+// WebSocketTotals counts all messages. The entry can have fewer, because the
+// store keeps only the newest ones.
+type WebSocketTotals struct {
+	Sent          int64  `json:"sent"`
+	Received      int64  `json:"received"`
+	SentBytes     int64  `json:"sentBytes"`
+	ReceivedBytes int64  `json:"receivedBytes"`
+	CloseCode     int    `json:"closeCode,omitempty"`
+	CloseReason   string `json:"closeReason,omitempty"`
 }
 
 type Request struct {

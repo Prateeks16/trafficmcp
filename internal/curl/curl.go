@@ -29,6 +29,12 @@ var curlSetsThese = map[string]bool{
 	"Content-Encoding": true,
 }
 
+// handshake are the headers that open a WebSocket connection. curl sends its own
+// for an address with ws:// or wss://, if it can do that (from version 8.11 on).
+var handshake = map[string]bool{
+	"Upgrade": true, "Sec-Websocket-Key": true, "Sec-Websocket-Version": true, "Sec-Websocket-Extensions": true,
+}
+
 var compression = regexp.MustCompile(`(?i)\b(gzip|deflate|br|zstd)\b`)
 
 // Words returns the command in pieces: "curl <URL>", and then one option each.
@@ -44,10 +50,11 @@ func Words(r Request) []string {
 		words = append(words, "-X "+shell.Quote(r.Method))
 	}
 
+	webSocket := strings.HasPrefix(r.URL, "ws://") || strings.HasPrefix(r.URL, "wss://")
 	hasType := false
 	for _, line := range r.Headers {
 		name, value, _ := strings.Cut(line, ": ")
-		if curlSetsThese[name] {
+		if curlSetsThese[name] || (webSocket && handshake[name]) {
 			continue
 		}
 		if name == "Accept-Encoding" && compression.MatchString(value) {

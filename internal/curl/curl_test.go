@@ -26,6 +26,13 @@ func TestWords(t *testing.T) {
 			"curl http://a.example/ \\\n  -X GET \\\n  -H 'Content-Type:'",
 		},
 		{
+			"WebSocket, where curl does the handshake",
+			Request{Method: "GET", URL: "wss://a.example/", Headers: []string{
+				"Authorization: Bearer x", "Connection: Upgrade", "Sec-Websocket-Key: abc", "Sec-Websocket-Protocol: chat",
+				"Sec-Websocket-Version: 13", "Upgrade: websocket"}},
+			"curl wss://a.example/ \\\n  -H 'Authorization: Bearer x' \\\n  -H 'Sec-Websocket-Protocol: chat'",
+		},
+		{
 			"attack on the shell",
 			Request{Method: "GET;reboot", URL: "http://a.example/$(reboot)", Headers: []string{"X-Evil: '; reboot; '"}},
 			"curl 'http://a.example/$(reboot)' \\\n  -X 'GET;reboot' \\\n  -H 'X-Evil: '\\''; reboot; '\\'''",

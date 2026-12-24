@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
@@ -18,11 +19,13 @@ import (
 
 type tunnels struct {
 	proxy.BaseAddon
-	store  *store.Store
-	listed []string
-	active sync.Map
-	noAuto bool
-	now    func() time.Time
+	store    *store.Store
+	upstream *upstream
+	open     *atomic.Int64 // see Engine.Settle
+	listed   []string
+	active   sync.Map
+	noAuto   bool
+	now      func() time.Time
 
 	mu        sync.Mutex
 	closed    bool
@@ -32,7 +35,7 @@ type tunnels struct {
 
 func newTunnels(st *store.Store, patterns []string) *tunnels {
 	return &tunnels{
-		store: st, listed: patterns, now: time.Now,
+		store: st, upstream: new(upstream), open: new(atomic.Int64), listed: patterns, now: time.Now,
 		verified: make(map[string]bool), autoUntil: make(map[string]time.Time),
 	}
 }
@@ -104,23 +107,26 @@ func (t *tunnels) handle(w http.ResponseWriter, r *http.Request) (bool, error) {
 func (t *tunnels) relay(w http.ResponseWriter, r *http.Request, reason string) {
 	started := time.Now()
 	s := store.Session{Method: r.Method, URL: r.Host, Proto: r.Proto, Start: started, TunnelReason: reason}
+	t.open.Add(1)
 	defer func() {
 		s.Duration = time.Since(started)
 		t.store.Add(s)
+		t.open.Add(-1)
 	}()
 	address := r.Host
 	if _, _, err := net.SplitHostPort(address); err != nil {
 		address = net.JoinHostPort(hostName(address), "443")
 	}
-	dialer := net.Dialer{Timeout: 30 * time.Second}
-	upstream, err := dialer.DialContext(r.Context(), "tcp", address)
+	server, err := t.upstream.dial(r.Context(), address)
 	if err != nil {
 		s.Error = err.Error()
 		http.Error(w, "could not connect upstream", http.StatusBadGateway)
 		return
 	}
-	defer upstream.Close()
-	s.ServerIP, _, _ = net.SplitHostPort(upstream.RemoteAddr().String())
+	defer server.Close()
+	if !t.upstream.uses(address) { // else it is the address of the proxy
+		s.ServerIP, _, _ = net.SplitHostPort(server.RemoteAddr().String())
+	}
 	client, buffered, err := w.(http.Hijacker).Hijack()
 	if err != nil {
 		s.Error = err.Error()
@@ -128,7 +134,7 @@ func (t *tunnels) relay(w http.ResponseWriter, r *http.Request, reason string) {
 		return
 	}
 	defer client.Close()
-	if !t.track(client, upstream) {
+	if !t.track(client, server) {
 		return
 	}
 	defer t.active.Delete(client)
@@ -138,27 +144,16 @@ func (t *tunnels) relay(w http.ResponseWriter, r *http.Request, reason string) {
 		return
 	}
 	s.Status = http.StatusOK
-	upload := make(chan int64, 1)
-	go func() {
-		n, _ := io.Copy(upstream, buffered.Reader)
-		if conn, ok := upstream.(*net.TCPConn); ok {
-			conn.CloseWrite()
-		}
-		upload <- n
-	}()
-	s.ResponseSize, _ = io.Copy(client, upstream)
-	client.Close() // also unblocks the upload if the upstream closed first
-	upstream.Close()
-	s.RequestSize = <-upload
+	s.RequestSize, s.ResponseSize = pipe(client, buffered.Reader, server)
 }
 
-func (t *tunnels) track(client, upstream net.Conn) bool {
+func (t *tunnels) track(client, server net.Conn) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.closed {
 		return false
 	}
-	t.active.Store(client, upstream)
+	t.active.Store(client, server)
 	return true
 }
 

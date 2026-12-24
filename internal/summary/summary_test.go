@@ -37,6 +37,21 @@ func TestLine(t *testing.T) {
 			"1 204 DELETE localhost:3000/items?id=7 0B 1.2s -",
 		},
 		{
+			"an open WebSocket connection",
+			store.Session{
+				ID: 14, Status: 101, Method: "GET", URL: "wss://api.example.com/live", Duration: 12 * time.Second,
+				WebSocket: &store.WebSocket{Sent: 5, Received: 20, ReceivedBytes: 3400, Open: true},
+			},
+			"14 101 GET api.example.com/live 3.4KB 12.0s websocket messages=25 open",
+		},
+		{
+			"an imported WebSocket connection",
+			store.Session{
+				ID: 15, Status: 101, Method: "GET", URL: "ws://a/", Imported: true, WebSocket: &store.WebSocket{Sent: 1},
+			},
+			"15 101 GET a/ 0B 0ms websocket messages=1 imported",
+		},
+		{
 			"failed request has no status",
 			store.Session{
 				ID: 13, Method: "GET", URL: "https://api.example.com/v1/users",

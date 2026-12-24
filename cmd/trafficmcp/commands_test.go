@@ -342,6 +342,10 @@ Next steps:
 }
 
 func TestMain(m *testing.M) {
+	if os.Getenv(recordedVariable) != "" {
+		recordedCommand(os.Args[1:]) // see record_test.go
+		return
+	}
 	// Keep config and captured bodies in scratch space on every system.
 	dir, err := os.MkdirTemp("", "trafficmcp-test-")
 	if err != nil {
@@ -350,6 +354,7 @@ func TestMain(m *testing.M) {
 	for _, name := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME", "TMPDIR", "TMP", "TEMP"} {
 		os.Setenv(name, dir)
 	}
+	os.Unsetenv(upstreamVariable)
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

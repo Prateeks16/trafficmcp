@@ -58,6 +58,14 @@ async function runHAR(button, progress, action) {
 const detail = new Detail(detailPane, () => {
   table.clearSelection();
   tableBox.focus();
+}, (changed) => {
+  const row = matching.find((each) => each.id === changed.id);
+  if (!row?.open) return;
+  // The stream sent the row when the connection opened. It sends it only once.
+  Object.assign(row, {
+    open: changed.websocket.open, response_size: changed.response_size, duration_ms: changed.duration_ms,
+  });
+  table.update(row);
 });
 const table = new Table(tableBox, byID('rows'), async (id) => {
   // The pane takes its room from the table, and may cover the row just picked.

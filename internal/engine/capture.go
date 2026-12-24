@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
@@ -26,6 +27,8 @@ import (
 type capture struct {
 	proxy.BaseAddon // supplies the hooks we do not need
 	store           *store.Store
+	upstream        *upstream
+	open            *atomic.Int64 // see Engine.Settle
 
 	// uploads holds the *bodyRecorder of each streamed request body by flow ID,
 	// from the moment it is sent until the flow is stored.
@@ -34,6 +37,11 @@ type capture struct {
 }
 
 func (c *capture) Requestheaders(f *proxy.Flow) {
+	c.open.Add(1)
+	go func() {
+		<-f.Done()
+		c.open.Add(-1)
+	}()
 	f.Stream = f.Request.Raw().ContentLength > store.SpillThreshold
 	if !f.ConnContext.ClientConn.Tls {
 		// For plain HTTP, go-mitmproxy keeps one server connection per client
@@ -60,13 +68,13 @@ func (c *capture) Responseheaders(f *proxy.Flow) {
 
 // Response runs when a response has been read completely.
 func (c *capture) Response(f *proxy.Flow) {
-	c.add(f, newSession(f))
+	c.add(f, c.newSession(f))
 }
 
 // RequestError runs when an exchange fails. That can be halfway through the
 // response body, so there may be a status even though it failed.
 func (c *capture) RequestError(f *proxy.Flow, err error) {
-	s := newSession(f)
+	s := c.newSession(f)
 	s.Error = err.Error()
 	c.add(f, s)
 }
@@ -74,7 +82,7 @@ func (c *capture) RequestError(f *proxy.Flow, err error) {
 // HTTPConnectError runs when the server for an HTTPS request cannot be reached.
 // The client has not sent the real request yet, so all we know is the host.
 func (c *capture) HTTPConnectError(f *proxy.Flow, err error) {
-	s := newSession(f)
+	s := c.newSession(f)
 	s.URL = f.Request.URL.Host // a CONNECT request names only "host:port"
 	s.Error = err.Error()
 	c.add(f, s)
@@ -98,11 +106,13 @@ func (c *capture) StreamResponseModifier(f *proxy.Flow, body io.Reader) io.Reade
 		return body // Response has already stored this flow
 	}
 	download := &bodyRecorder{source: body, kept: c.store.Record()}
+	c.open.Add(1) // the flow is done a moment before it is stored
 	go func() {
+		defer c.open.Add(-1)
 		// Wait for the flow, not for the end of the body: if the client
 		// disconnects, nobody reads the body to its end.
 		<-f.Done()
-		s := newSession(f)
+		s := c.newSession(f)
 		download.finish(&s, false)
 		s.Error = download.failure()
 		c.add(f, s)
@@ -134,7 +144,7 @@ func (c *capture) add(f *proxy.Flow, s store.Session) {
 
 // newSession copies what the flow knows so far. The headers are cloned because
 // the proxy still uses them after the session is in the store.
-func newSession(f *proxy.Flow) store.Session {
+func (c *capture) newSession(f *proxy.Flow) store.Session {
 	s := store.Session{
 		Start:         f.StartTime,
 		Duration:      time.Since(f.StartTime),
@@ -147,11 +157,13 @@ func newSession(f *proxy.Flow) store.Session {
 		Decrypted:     f.ConnContext.ClientConn.Tls,
 	}
 	s.Connection = f.ConnContext.ClientConn.Id.String()
-	if upstream := f.ConnContext.ServerConn; upstream != nil && upstream.Conn != nil && !f.UseSeparateClient {
-		s.ServerIP, _, _ = net.SplitHostPort(upstream.Conn.RemoteAddr().String())
+	direct := !f.UseSeparateClient && !c.upstream.uses(f.Request.URL.Host)
+	if server := f.ConnContext.ServerConn; direct && server != nil && server.Conn != nil {
+		s.ServerIP, _, _ = net.SplitHostPort(server.Conn.RemoteAddr().String())
 	} else if ip := net.ParseIP(f.Request.URL.Hostname()); ip != nil {
-		// The shared client does not say which address it connected to, but
-		// a URL that names an IP address leaves no choice.
+		// The shared client does not say which address it connected to, and an
+		// upstream proxy does not either. But a URL that names an IP address
+		// leaves no choice.
 		s.ServerIP = ip.String()
 	}
 	if f.Response != nil { // nil if the server never answered

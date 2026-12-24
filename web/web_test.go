@@ -2,8 +2,8 @@ package web
 
 import (
 	"io/fs"
-
 	"net/http/httptest"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -66,6 +66,17 @@ func TestNothingFromOtherServers(t *testing.T) {
 		if found := regexp.MustCompile(`https?://\S+|(src|href)="//\S+|url\(["']?//\S+`).FindString(content); found != "" {
 			t.Errorf("%s contains the address %q", name, found)
 		}
+	}
+}
+
+// The scripts have tests of their own, which need Node.js.
+func TestScripts(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node.js is not installed")
+	}
+	if out, err := exec.Command(node, "--test", "testdata/detail.test.mjs").CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
 	}
 }
 

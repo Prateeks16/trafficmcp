@@ -510,11 +510,11 @@ body[data-view="overview"] #detail { display: none !important; }
 .log { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 .table { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; /* only table.js decides where to scroll */ }
 .table:focus-visible { outline-offset: -2px; border-radius: 0; }
-.rows { position: relative; min-width: 82ch; }
+.rows { position: relative; min-width: 85ch; }
 /* The rows keep sizes in pixels: table.js places them by their fixed height. */
 .row {
   display: grid;
-  grid-template-columns: 5ch 11ch 8ch minmax(12ch, 3fr) minmax(14ch, 5fr) 6ch 8ch 7ch;
+  grid-template-columns: 5ch 11ch 8ch minmax(12ch, 3fr) minmax(14ch, 5fr) 9ch 8ch 7ch;
   column-gap: 14px;
   align-items: center;
   height: var(--row-height);
@@ -527,7 +527,7 @@ body[data-view="overview"] #detail { display: none !important; }
   position: sticky;
   top: 0;
   z-index: 1;
-  min-width: 82ch;
+  min-width: 85ch;
   height: var(--head-height);
   border-bottom: 1px solid var(--line);
   background: var(--pane);
@@ -635,6 +635,13 @@ body[data-view="overview"] #detail { display: none !important; }
 .body-bar button:hover, .body-bar a:hover { background: var(--fill-hover); }
 .body-bar button[aria-pressed="true"] { background: var(--selected); }
 .text { margin: 0; font: 0.75rem/1.55 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* The messages of a WebSocket connection */
+.messages { margin: 0; padding: 0; list-style: none; }
+.messages li { padding: 6px 0 8px; border-top: 1px solid var(--line); }
+.messages-summary { margin-bottom: 8px; overflow-wrap: anywhere; }
+.message-head { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--secondary); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.message-head strong { min-width: 8ch; color: var(--label); font-weight: 500; }
 
 /* JSON as in an editor: line numbers in a gutter, and a triangle to close. */
 .json {

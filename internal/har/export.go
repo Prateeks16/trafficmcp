@@ -104,10 +104,14 @@ func newEntry(s store.Session, mask *redact.Redactor) (Entry, error) {
 	// measures total time and time after the response headers. Wait includes
 	// any request setup and upload time that we cannot measure separately.
 	timings := Timings{Blocked: -1, DNS: -1, Connect: -1, SSL: -1, Wait: duration - receive, Receive: receive}
-	return Entry{
+	entry := Entry{
 		Started: s.Start.UTC(), Time: duration, Request: request, Response: response, Timings: timings,
 		ServerIP: s.ServerIP, Connection: s.Connection, Error: s.Error, TunnelReason: s.TunnelReason,
-	}, nil
+	}
+	if s.WebSocket != nil {
+		addMessages(&entry, s.WebSocket, mask)
+	}
+	return entry, nil
 }
 
 func milliseconds(d time.Duration) float64 {

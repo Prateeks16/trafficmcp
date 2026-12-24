@@ -189,6 +189,14 @@ func newSession(e Entry) (store.Session, error) {
 	}
 	s.ResponseDecoded = !res.Content.WireBytes
 	setType(s.ResponseHeader, res.Content.MimeType)
+	// A server can refuse to open the connection, and then this is a usual answer.
+	opened := e.ResourceType == webSocketType && res.Status == http.StatusSwitchingProtocols
+	if opened || len(e.Messages) > 0 {
+		s.WebSocket, err = readMessages(e)
+		if err != nil {
+			return store.Session{}, fmt.Errorf("WebSocket message: %w", err)
+		}
+	}
 	if s.RequestSize <= 0 {
 		s.RequestSize = int64(len(s.RequestBody))
 	}

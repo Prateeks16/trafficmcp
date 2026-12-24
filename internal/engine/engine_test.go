@@ -28,6 +28,12 @@ func startProxy(t *testing.T, insecureUpstream bool, passthrough ...string) (*st
 
 func startProxyWithOptions(t *testing.T, opts Options) (*store.Store, *http.Client) {
 	t.Helper()
+	_, st, client := startEngine(t, opts)
+	return st, client
+}
+
+func startEngine(t *testing.T, opts Options) (*Engine, *store.Store, *http.Client) {
+	t.Helper()
 	authority, err := ca.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +52,7 @@ func startProxyWithOptions(t *testing.T, opts Options) (*store.Store, *http.Clie
 	go engine.Serve(ln)
 	t.Cleanup(func() { engine.Close() })
 
-	return st, newClient(t, "http://"+ln.Addr().String(), authority.CertPath())
+	return engine, st, newClient(t, "http://"+ln.Addr().String(), authority.CertPath())
 }
 
 func newClient(t *testing.T, proxyURL, caPath string) *http.Client {
@@ -353,7 +359,7 @@ func TestKeptConnectionFollowsTheHost(t *testing.T) {
 }
 
 // The engine reaches into go-mitmproxy's unexported fields to tune its shared
-// client. This fails if a new go-mitmproxy version moves them.
+// client. New fails if a new go-mitmproxy version moves them.
 func TestSharedClientIsTuned(t *testing.T) {
 	authority, err := ca.Open(t.TempDir())
 	if err != nil {
@@ -366,11 +372,49 @@ func TestSharedClientIsTuned(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close()
-	transport, err := sharedTransport(engine.proxy)
+	_, transport, err := sharedClient(engine.proxy)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if transport.MaxIdleConnsPerHost != keepIdlePerServer {
 		t.Errorf("MaxIdleConnsPerHost = %d, want %d", transport.MaxIdleConnsPerHost, keepIdlePerServer)
+	}
+}
+
+// Close ends all exchanges, and each one that was still open gets stored as
+// failed. Without that, "record" could not show what a program was waiting for.
+func TestCloseStoresOpenExchanges(t *testing.T) {
+	arrived := make(chan struct{})
+	never := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		arrived <- struct{}{}
+		<-r.Context().Done()
+	})
+	plain := httptest.NewServer(never)
+	defer plain.Close()
+	secure := httptest.NewTLSServer(never)
+	defer secure.Close()
+	for _, address := range []string{plain.URL, secure.URL} {
+		engine, st, client := startEngine(t, Options{InsecureUpstream: true})
+		failed := make(chan error, 1)
+		go func() {
+			response, err := client.Get(address)
+			if err == nil {
+				response.Body.Close()
+			}
+			failed <- err
+		}()
+		<-arrived
+		engine.Close()
+		if open := engine.Settle(3 * time.Second); open != 0 {
+			t.Errorf("%s: %d exchanges are still open", address, open)
+		}
+		if s, ok := st.Get(1); !ok || s.Error == "" {
+			t.Errorf("%s: stored %+v, want one that failed", address, s)
+		}
+		client.CloseIdleConnections()
+		if t.Failed() {
+			return // the client could wait for ever
+		}
+		<-failed
 	}
 }

@@ -113,6 +113,7 @@ Flat. Only what lies over the page has a shadow: the sidebar in a narrow window,
 - **Badges.** Status with its name, time, and size, above the response. Only the status is tinted, and only when it went wrong.
 - **Tabs.** Text with a 2px line under the open one, and the number of headers or query fields.
 - **JSON.** Line numbers in a gutter. A number is the line in the fully open text, so closing a part does not change the others.
+- **Messages.** The body tab of a WebSocket: number, Sent or Received, time and size in quiet text over each message, a line between them, newest at the bottom. Directions are words, without colour.
 - **Table row.** Status dot then code; failed rows faintly red; the selected row grey; new rows flash grey once.
 - **Timeline and lanes.** Grey for healthy, orange and red at the base. A failure's share of the status bar is drawn broken.
 

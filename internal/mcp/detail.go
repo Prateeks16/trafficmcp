@@ -56,11 +56,17 @@ func (t *tools) detail(s store.Session) string {
 		return out.String()
 	}
 	fmt.Fprintf(&out, "Request %d: %s\n", s.ID, outcome(s))
+	if s.WebSocket != nil {
+		fmt.Fprintln(&out, describeWebSocket(s.WebSocket))
+	}
 	fmt.Fprintf(&out, "Started %s, took %s. %s.\n", s.Start.Format(time.RFC3339), s.Duration.Round(time.Millisecond), connection(s))
 
 	head := []string{s.Method + " " + s.URL + " " + s.Proto}
 	if s.Error != "" {
 		head = append(head, "Error: "+s.Error)
+	}
+	if s.WebSocket != nil && s.WebSocket.CloseReason != "" {
+		head = append(head, "Closed because: "+t.redactor.Text(s.WebSocket.CloseReason))
 	}
 	head = append(head, "", "Request headers:")
 	head = append(head, t.headerLines(s.RequestHeader)...)
@@ -69,6 +75,10 @@ func (t *tools) detail(s store.Session) string {
 		head = append(head, t.headerLines(s.ResponseHeader)...)
 	}
 	out.WriteString(captured(strings.Join(head, "\n")))
+	if s.WebSocket != nil { // it has messages instead of bodies
+		t.writeMessages(&out, s)
+		return out.String()
+	}
 
 	t.writeBody(&out, s, partRequest)
 	if s.Status != 0 {
@@ -127,7 +137,7 @@ func (t *tools) writeBody(out *strings.Builder, s store.Session, part string) {
 
 type bodyArgs struct {
 	ID     uint64 `json:"id" jsonschema:"the number at the start of a line in a list"`
-	Part   string `json:"part,omitempty" jsonschema:"\"response\" (the default) or \"request\""`
+	Part   string `json:"part,omitempty" jsonschema:"\"response\" (the default), \"request\", or \"messages\" for those of a WebSocket"`
 	Offset int    `json:"offset,omitempty" jsonschema:"where to start, in bytes; 0 by default"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"how many bytes to return; 4096 by default, at most 65536"`
 	Shape  bool   `json:"shape,omitempty" jsonschema:"true returns an outline of a JSON body instead of its text"`
@@ -138,8 +148,8 @@ func (t *tools) getBody(_ context.Context, args bodyArgs) (string, error) {
 	if part == "" {
 		part = partResponse
 	}
-	if part != partRequest && part != partResponse {
-		return "", fmt.Errorf("part must be %q or %q, not %q", partResponse, partRequest, part)
+	if part != partRequest && part != partResponse && part != partMessages {
+		return "", fmt.Errorf("part must be %q, %q or %q, not %q", partResponse, partRequest, partMessages, part)
 	}
 	if args.Offset < 0 {
 		return "", errors.New("offset must be 0 or higher")
@@ -149,8 +159,17 @@ func (t *tools) getBody(_ context.Context, args bodyArgs) (string, error) {
 		return "", err
 	}
 
-	view := t.readBody(s, part)
 	title := fmt.Sprintf("The %s body of request %d", part, s.ID)
+	var view bodyView
+	if part == partMessages {
+		if s.WebSocket == nil {
+			return "", fmt.Errorf("request %d is not a WebSocket connection, so it has no messages", s.ID)
+		}
+		title = fmt.Sprintf("The list of messages of request %d", s.ID)
+		view = t.readMessages(s)
+	} else {
+		view = t.readBody(s, part)
+	}
 	switch {
 	case view.Size == 0:
 		return title + " is empty" + view.missing + ".\n", nil

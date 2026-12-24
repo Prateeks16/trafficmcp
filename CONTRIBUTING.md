@@ -14,6 +14,8 @@ go test ./...
 CGO_ENABLED=1 go test -race ./...
 ```
 
+The test of the web UI scripts needs Node.js 22.7 or newer, and is skipped if there is no `node`.
+
 Use `gofmt -w` on any changed Go files listed by the formatting check. In PowerShell, set `$env:CGO_ENABLED = '1'` before running the race test.
 
 `TRAFFICMCP_SYSTEM_TESTS=1` enables the opt-in tests in `./internal/osint`. They temporarily change the real trust store or system proxy settings, can require administrator privileges or a confirmation dialog, and attempt to restore settings afterward. Run them on a disposable machine or runner.

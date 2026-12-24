@@ -2,14 +2,18 @@
 // (HTTP, CONNECT tunnels, TLS on both sides), and a capture addon copies every
 // finished exchange into the store.
 //
-// Selected HTTPS connections pass through as opaque tunnels. WebSocket
-// messages and upstream certificate verification failures are only logged.
+// WebSocket connections do not go through go-mitmproxy, see websocket.go.
+// Selected HTTPS connections pass through as opaque tunnels. Upstream
+// certificate verification failures are only logged.
 package engine
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
+	"sync/atomic"
+	"time"
 
 	"github.com/lqqyt2423/go-mitmproxy/cert"
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
@@ -24,6 +28,12 @@ type Options struct {
 	Passthrough       []string
 	NoAutoPassthrough bool
 
+	// Upstream is a proxy that all connections to servers go through, except
+	// for those to this machine and to the hosts in UpstreamBypass. Those are
+	// patterns as in Passthrough.
+	Upstream       *url.URL
+	UpstreamBypass []string
+
 	// InsecureUpstream turns off certificate checks for the servers the proxy
 	// connects to. It exists for tests that run their own HTTPS server.
 	InsecureUpstream bool
@@ -31,8 +41,11 @@ type Options struct {
 
 // Engine is a proxy that stores what passes through it.
 type Engine struct {
-	proxy   *proxy.Proxy
-	tunnels *tunnels
+	proxy      *proxy.Proxy
+	tunnels    *tunnels
+	webSockets *webSockets
+	upstream   *upstream
+	open       *atomic.Int64 // exchanges that are not in the store yet
 }
 
 // New prepares an engine. Serve starts it.
@@ -45,18 +58,45 @@ func New(opts Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	// By default, go-mitmproxy obeys HTTP_PROXY and HTTPS_PROXY. Those often
-	// point at this very proxy, which would then call itself without end.
-	p.SetUpstreamProxy(func(*http.Request) (*url.URL, error) { return nil, nil })
-	if err := tuneSharedClient(p); err != nil {
+	up := &upstream{proxy: opts.Upstream, bypass: opts.UpstreamBypass, insecure: opts.InsecureUpstream}
+	if err := tuneSharedClient(p, up); err != nil {
 		return nil, err
 	}
+	if up.proxy != nil {
+		if err := up.startRelay(); err != nil {
+			return nil, fmt.Errorf("start the relay to the upstream proxy: %w", err)
+		}
+	}
+	// By default, go-mitmproxy obeys HTTP_PROXY and HTTPS_PROXY. Those often
+	// point at this very proxy, which would then call itself without end.
+	p.SetUpstreamProxy(func(r *http.Request) (*url.URL, error) {
+		if up.uses(r.URL.Host) {
+			return up.relay, nil
+		}
+		return nil, nil
+	})
+	open := new(atomic.Int64)
 	tunnels := newTunnels(opts.Store, opts.Passthrough)
+	tunnels.open, tunnels.upstream = open, up
 	tunnels.noAuto = opts.NoAutoPassthrough
-	p.SetAuthProxy(tunnels.handle)
+	webSockets := &webSockets{store: opts.Store, upstream: up, tunnels: tunnels, open: open, insecure: opts.InsecureUpstream}
+	inTunnels, err := attackerField[*http.Server](p, "server")
+	if err != nil {
+		return nil, err
+	}
+	inTunnels.Handler = webSockets.wrap(inTunnels.Handler)
+	// go-mitmproxy means this function for logins. It is the first to see each
+	// request, so what it handles never gets to go-mitmproxy.
+	p.SetAuthProxy(func(w http.ResponseWriter, r *http.Request) (bool, error) {
+		if webSockets.handle(w, r) {
+			panic(http.ErrAbortHandler) // as in tunnels.handle
+		}
+		return tunnels.handle(w, r)
+	})
 	p.AddAddon(tunnels)
-	p.AddAddon(&capture{store: opts.Store})
-	return &Engine{proxy: p, tunnels: tunnels}, nil
+	p.AddAddon(webSockets)
+	p.AddAddon(&capture{store: opts.Store, upstream: up, open: open})
+	return &Engine{proxy: p, tunnels: tunnels, webSockets: webSockets, upstream: up, open: open}, nil
 }
 
 // Serve accepts proxy clients on ln until Close is called. Like
@@ -65,8 +105,38 @@ func (e *Engine) Serve(ln net.Listener) error {
 	return e.proxy.Serve(ln)
 }
 
-// Close stops the engine.
+// Upstream returns the address of the upstream proxy without its password, or ""
+// if there is none.
+func (e *Engine) Upstream() string {
+	if e.upstream.proxy == nil {
+		return ""
+	}
+	return e.upstream.name()
+}
+
+// Settle waits until all exchanges are in the store, but not longer than limit.
+// It returns how many are still missing.
+func (e *Engine) Settle(limit time.Duration) int64 {
+	// A request can have arrived without anybody having read it yet. So only
+	// believe a zero that lasts for a moment.
+	const quiet = 50 * time.Millisecond
+	busy := time.Now() // when we last saw an open exchange
+	for deadline := busy.Add(limit); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if e.open.Load() > 0 {
+			busy = time.Now()
+		} else if time.Since(busy) >= quiet {
+			break
+		}
+	}
+	return e.open.Load()
+}
+
+// Close stops the engine and ends all connections. Exchanges that are still open
+// get stored as failed a moment later, see Settle.
 func (e *Engine) Close() error {
 	e.tunnels.close()
-	return e.proxy.Close()
+	err := e.proxy.Close()
+	e.webSockets.close()
+	e.upstream.close()
+	return err
 }

@@ -70,6 +70,21 @@ func TestMatch(t *testing.T) {
 	}
 }
 
+func TestMatchWebSocket(t *testing.T) {
+	f, err := Parse("type:websocket")
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := session("GET", "wss://live.test/", 101, "", "")
+	if f.Match(live) {
+		t.Error("a request without messages matches")
+	}
+	live.WebSocket = &store.WebSocket{Open: true}
+	if !f.Match(live) {
+		t.Error("a WebSocket connection does not match")
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	tests := []struct{ filter, want string }{
 		{"hots:example.com", `unknown key "hots"`},
