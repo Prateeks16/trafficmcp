@@ -124,6 +124,8 @@ func TestPinnedTLSTunnel(t *testing.T) {
 				InsecureSkipVerify: true,
 				VerifyConnection: func(state tls.ConnectionState) error {
 					if !bytes.Equal(state.PeerCertificates[0].Raw, upstream.Certificate().Raw) {
+						// The name of a program that hangs up at once is not always found.
+						time.Sleep(100 * time.Millisecond)
 						return fmt.Errorf("peer certificate did not match the pin")
 					}
 					return nil

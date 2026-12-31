@@ -256,6 +256,7 @@ func TestEventStream(t *testing.T) {
 	release := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
+		time.Sleep(20 * time.Millisecond) // the clock of Windows moves in steps, and the first event has to take some time
 		io.WriteString(w, "data: one\n\n")
 		w.(http.Flusher).Flush()
 		select {

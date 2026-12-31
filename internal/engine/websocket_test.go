@@ -3,6 +3,7 @@ package engine
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -116,6 +117,15 @@ func TestWebSocketHandshake(t *testing.T) {
 			body, _ := io.ReadAll(response.Body)
 			if response.StatusCode != http.StatusUnauthorized || string(body) != `{"error":"who are you?"}` {
 				t.Errorf("refused handshake: %d %q", response.StatusCode, body)
+			}
+
+			if !tt.direct {
+				// It is stored a moment after its answer, and has to be the first one.
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				if err := st.Wait(ctx, before); err != nil {
+					t.Fatal(err)
+				}
 			}
 
 			header.Set("Authorization", "Bearer good")
