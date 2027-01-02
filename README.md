@@ -1,47 +1,80 @@
 # trafficmcp
 
-trafficmcp is a free HTTP and HTTPS debugging proxy for coding agents. It runs on your own machine, decrypts HTTPS with a root certificate that is unique to that machine, and records every request, so that an agent or a script can see what your program really sent and received. With [rules](#rules), it can also mock and change traffic. It is one Go binary with no other dependencies.
+See what your program really sent, and let your coding agent see it too.
 
-**Status: early development.** Today it has the proxy, an in-memory store, rules that change traffic, a web UI, an MCP server for coding agents, a small local API, and commands that get the traffic of browsers and terminals into the proxy.
+trafficmcp is a free HTTP and HTTPS debugging proxy. It runs on your own machine and records the requests that programs send through it. You read them in a web UI. Claude Code, Codex and other agents read them through [MCP](https://modelcontextprotocol.io), with recognized secrets masked. It is one program with nothing else to install, and it needs no account.
 
-See the [changelog](CHANGELOG.md) for release changes.
+![The web UI: an overview of the traffic, a failed order, its differences from one that worked, and a call to a language model](.github/images/demo.gif)
 
-## Build
+## What an agent sees
 
-Needs Go 1.27 or newer.
+An order failed with status 422, and the next one worked. The agent asks trafficmcp to compare the two, and the cause is one line: `quantity` was sent as text.
 
-```sh
-go build ./cmd/trafficmcp
 ```
+Status: 422 Unprocessable Entity -> 201 Created
+Request body: 78B, application/json -> 76B, application/json
+  quantity: "2" -> 2
+Masked, and the same in both: Request header Authorization
+```
+
+This is a part of the real answer. You see the same in the web UI:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/compare-dark.png">
+  <img alt="Two requests side by side, with only their differences" src=".github/images/compare-light.png">
+</picture>
+
+## Features
+
+**See**
+
+- HTTP, HTTPS and WebSocket traffic, live, with the program that sent each request
+- [Calls to language models](#model-calls) as a conversation, with tokens, time to the first token and estimated cost
+- An overview of failures, slow hosts and traffic over time
+- Two requests side by side, with only their differences
+
+**Change**
+
+- [Rules](#rules) that mock, block, delay, rewrite or redirect requests
+- [Breakpoints](#breakpoints) that hold a request until you have edited it
+- Edit a captured request and send it again
+- [Slow networks](#slow-networks), such as 3G
+
+**Work with agents and scripts**
+
+- [MCP tools](#tools) to list, search, read, compare and wait for requests
+- [Secrets](#secrets) masked for agents and in exported files
+- Agents can change traffic only if you [allow it](#let-agents-change-traffic)
+- [`trafficmcp record`](#one-command-trafficmcp-record) saves the requests of one command, also in CI
+- [HAR and SAZ files](#har-and-saz-files), to share captures with browsers and Fiddler
+
+It runs on Windows, macOS and Linux. Support for Android phones is experimental. Version 0.1 is the first release, so read the [known limits](#known-limits), and please [report](https://github.com/Prateeks16/trafficmcp/issues) what does not work.
 
 ## Install
 
-From a local checkout:
+**Download:** get the file for your system from [Releases](https://github.com/Prateeks16/trafficmcp/releases), unpack it, and put `trafficmcp` into a folder of your `PATH`. For Debian and Fedora there are `.deb` and `.rpm` packages.
+
+**With Go 1.27 or newer:**
 
 ```sh
-go install ./cmd/trafficmcp
-trafficmcp version
+go install github.com/Prateeks16/trafficmcp/cmd/trafficmcp@latest
 ```
 
-After the first public release, use `go install github.com/Prateeks16/trafficmcp/cmd/trafficmcp@latest` or download an archive from GitHub Releases. With an up-to-date Homebrew, run:
+Then check it with `trafficmcp version`.
 
-```sh
-brew install Prateeks16/tap/trafficmcp
-```
-
-Homebrew installs Go as a build dependency and builds trafficmcp on your machine. Allow a few minutes for the build. The planned Windows package manager commands are `winget install Prateeks16.trafficmcp` and `scoop bucket add prateeks16 https://github.com/Prateeks16/scoop-bucket` followed by `scoop install prateeks16/trafficmcp`.
-
-The macOS downloads lack Developer ID signatures and notarization. The Windows downloads lack publisher signatures. `go install` and Homebrew build from source and avoid the download warning. If you trust the release download:
+The downloads are not signed by a registered publisher, so your system may warn about them. `go install` builds the program on your machine and avoids the warning. If you trust the download:
 
 - macOS may say it can't verify the developer. After trying to open the binary, choose **Open Anyway** under **System Settings → Privacy & Security**. [Apple Support](https://support.apple.com/en-us/102445)
 - Microsoft Defender SmartScreen may show **Windows protected your PC**. Choose **More info → Run anyway** if that option is available. [Microsoft Learn](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
 
+Homebrew, Scoop and Winget are planned.
+
 ## Run
 
-Start the proxy. It prints the address of the [web UI](#web-ui), its other addresses, and the path of its CA certificate:
+Start the proxy. It prints the address of the [web UI](#web-ui), its other addresses, and the path of its CA certificate. That certificate is made on your machine, for this machine only, and lets trafficmcp read HTTPS:
 
 ```sh
-go run ./cmd/trafficmcp start
+trafficmcp start
 ```
 
 In another terminal, send requests through it, using that path:
@@ -56,7 +89,7 @@ On Windows, add `--ssl-no-revoke` to the second command (see [Known limits](#kno
 Open `http://127.0.0.1:8889/` in a browser to see them. Or list what was captured in the terminal:
 
 ```sh
-go run ./cmd/trafficmcp changes -since 0
+trafficmcp changes -since 0
 ```
 
 ```
@@ -66,6 +99,14 @@ next 2
 ```
 
 Pass the number after `next` as `-since` to see only what is new. For one request in full, open `http://127.0.0.1:8889/api/requests/1`.
+
+To let your coding agent read the traffic, add trafficmcp to it. For Claude Code:
+
+```sh
+claude mcp add trafficmcp -- trafficmcp mcp
+```
+
+[Connect a coding agent](#connect-a-coding-agent) has the steps for Codex and others.
 
 ## Get your traffic into the proxy
 
@@ -422,7 +463,7 @@ trafficmcp is an [MCP](https://modelcontextprotocol.io) server, in two forms:
 - **stdio:** the agent starts `trafficmcp mcp` itself. If no trafficmcp is running yet, this also starts the proxy, which then ends together with the agent. If one is running, it connects to that one, so several agents and you see the same traffic.
 - **HTTP:** the agent connects to `http://127.0.0.1:8889/mcp`, while you keep `trafficmcp start` running.
 
-The commands below expect `trafficmcp` in your `PATH` (`go install ./cmd/trafficmcp` puts it into Go's `bin` folder). Otherwise, write the full path of the program.
+The commands below expect `trafficmcp` in your `PATH` (`go install` puts it into Go's `bin` folder). Otherwise, write the full path of the program.
 
 **Claude Code**, with one of these:
 
@@ -573,7 +614,7 @@ See the [security policy](SECURITY.md) for private vulnerability reports and CA 
 
 ## Benchmark
 
-[bench/](bench/README.md) measures whether trafficmcp helps Claude Code and Codex fix network bugs (six tasks with planted bugs, each run with and without trafficmcp), and what the proxy costs in speed and memory. It runs locally with your own agent plans.
+[bench/](bench/README.md) measures whether trafficmcp helps Claude Code and Codex fix network bugs (tasks with planted bugs, each run with and without trafficmcp), and what the proxy costs in speed and memory. It runs locally with your own agent plans.
 
 ## Development
 
@@ -591,7 +632,7 @@ It starts with that many requests, and adds another one every 200 ms. The flag i
 
 Check a packaging snapshot in **Actions → Packaging**, or run `goreleaser check` and `goreleaser release --snapshot --clean` locally. Replace `Unreleased` in the changelog's version heading with the release date. Tag the reviewed commit on `main` with a version such as `v0.1.0` and push the tag. The **Release** workflow runs the Linux checks, verifies the tag and changelog, and publishes the packages with the matching changelog notes.
 
-Once the repository is public, enable [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) in its GitHub settings.
+Keep [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) enabled in the GitHub settings.
 
 After the release is public, render the formula into `Formula/trafficmcp.rb` in a checkout of `Prateeks16/homebrew-tap`. Use the release tag and the full commit ID it points to.
 
