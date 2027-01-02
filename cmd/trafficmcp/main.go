@@ -3,6 +3,7 @@
 // "trafficmcp start" runs the proxy, the web UI, the API and the MCP server,
 // until Ctrl-C.
 // "trafficmcp mcp" is what an agent starts: an MCP server on stdin and stdout.
+// "trafficmcp mcp install" adds that to the settings of the agents.
 // "trafficmcp changes" asks a running proxy what it has captured.
 // "trafficmcp record" runs one command and saves its requests as a file.
 //
@@ -22,6 +23,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -40,6 +42,8 @@ const (
 const usage = `Usage:
   trafficmcp start     run the proxy and the web UI
   trafficmcp mcp       run the MCP server for an agent, and the proxy if needed
+  trafficmcp mcp install    add trafficmcp to Claude Code, Codex and Cursor
+  trafficmcp mcp uninstall  remove it from them again
   trafficmcp changes   list what a running proxy has captured
   trafficmcp har       export or import a HAR file
   trafficmcp saz       export or import a SAZ file, the format of Fiddler
@@ -75,6 +79,8 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
+	info, _ := debug.ReadBuildInfo()
+	mcp.Version = versionNumber(info)
 	// Ctrl-C ends this context, and with it whatever the command is doing.
 	ctx, stop := signal.NotifyContext(context.Background(), endSignals()...)
 	defer stop()
@@ -200,6 +206,9 @@ func hide(flags *flag.FlagSet, name string) {
 //
 // Stdout belongs to the MCP protocol here, so all messages go to stderr.
 func serveMCP(ctx context.Context, args []string) error {
+	if len(args) > 0 && (args[0] == "install" || args[0] == "uninstall") {
+		return mcpSetup(ctx, args[0], args[1:])
+	}
 	var s settings
 	var phone phoneOptions
 	flags := flag.NewFlagSet("mcp", flag.ExitOnError)

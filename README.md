@@ -102,13 +102,13 @@ next 2
 
 Pass the number after `next` as `-since` to see only what is new. For one request in full, open `http://127.0.0.1:8889/api/requests/1`.
 
-To let your coding agent read the traffic, add trafficmcp to it. For Claude Code:
+To let Claude Code, Codex and Cursor read the traffic, add trafficmcp to all of them that you have:
 
 ```sh
-claude mcp add trafficmcp -- trafficmcp mcp
+trafficmcp mcp install
 ```
 
-[Connect a coding agent](#connect-a-coding-agent) has the steps for Codex and others.
+[Connect a coding agent](#connect-a-coding-agent) has the details, and the steps for other agents.
 
 ## Get your traffic into the proxy
 
@@ -464,6 +464,23 @@ trafficmcp is an [MCP](https://modelcontextprotocol.io) server, in two forms:
 
 - **stdio:** the agent starts `trafficmcp mcp` itself. If no trafficmcp is running yet, this also starts the proxy, which then ends together with the agent. If one is running, it connects to that one, so several agents and you see the same traffic.
 - **HTTP:** the agent connects to `http://127.0.0.1:8889/mcp`, while you keep `trafficmcp start` running.
+
+### With one command
+
+```sh
+trafficmcp mcp install
+```
+
+This adds the stdio form to Claude Code (for all of your projects), Codex and Cursor, as far as they are on this machine. Restart the ones that are running.
+
+- To choose, name them: `trafficmcp mcp install claude cursor`.
+- `-dry-run` shows what would change, and changes nothing: `trafficmcp mcp install -dry-run`.
+- An entry that is there already stays as it is, even if its flags differ.
+- `trafficmcp mcp uninstall` removes the entries again.
+
+For Claude Code and Codex, it runs their own `mcp add` command, and also lets Codex wait long enough for `wait_for_request`. For Cursor, it edits `~/.cursor/mcp.json`. The entries have the full path of the program, so run `uninstall` and `install` again if you move it.
+
+### By hand
 
 The commands below expect `trafficmcp` in your `PATH` (`go install` puts it into Go's `bin` folder). Otherwise, write the full path of the program.
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 - 2027-01-02
+
+### Added
+
+- **Setup of agents.** `trafficmcp mcp install` adds trafficmcp to Claude Code, Codex and Cursor, and `trafficmcp mcp uninstall` removes it again. `-dry-run` only shows what would change.
+
+### Fixed
+
+- `trafficmcp version` names the version also after `go install`, where it said `dev`. The MCP server reports the same one.
+
 ## 0.1.0 - 2027-01-02
 
 ### Added

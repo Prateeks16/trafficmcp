@@ -25,6 +25,10 @@ import (
 // serverName is how the server introduces itself to clients.
 const serverName = "trafficmcp"
 
+// Version is what the server and the forwarder report as theirs. The command
+// sets it when it starts.
+var Version = "dev"
+
 // Source is where the tools read sessions from. *store.Store implements it.
 type Source interface {
 	Get(id uint64) (store.Session, bool)
@@ -85,7 +89,7 @@ func NewServer(opts Options) *mcp.Server {
 		about = instructions + writeInstructions
 	}
 	server := mcp.NewServer(
-		&mcp.Implementation{Name: serverName, Version: "0.1.0"},
+		&mcp.Implementation{Name: serverName, Version: Version},
 		&mcp.ServerOptions{
 			Instructions: about + t.setup,
 			// Announces nothing but tools, which the SDK adds by itself. Without

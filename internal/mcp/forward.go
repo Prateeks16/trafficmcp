@@ -57,7 +57,7 @@ func forward(ctx context.Context, endpoint string, params *mcp.CallToolParamsRaw
 }
 
 func connect(ctx context.Context, endpoint string) (*mcp.ClientSession, error) {
-	client := mcp.NewClient(&mcp.Implementation{Name: serverName + "-forwarder", Version: "0.1.0"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: serverName + "-forwarder", Version: Version}, nil)
 	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
 		Endpoint:             endpoint,
 		DisableStandaloneSSE: true, // the server never sends anything on its own
