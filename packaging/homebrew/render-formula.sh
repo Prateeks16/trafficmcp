@@ -26,4 +26,4 @@ if [ "${#commit}" -ne 40 ]; then
     exit 1
 fi
 
-sed -e "s/@TAG@/$tag/g" -e "s/@COMMIT@/$commit/g" "$(dirname "$0")/trafficmcp.rb.in" > "$3"
+sed -e "s/@TAG@/$tag/g" -e "s/@COMMIT@/$commit/g" "$(dirname "$0")/sentreq.rb.in" > "$3"

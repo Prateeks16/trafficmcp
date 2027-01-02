@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: A security problem
-    url: https://github.com/Prateeks16/trafficmcp/security/advisories/new
+    url: https://github.com/Prateeks16/sentreq/security/advisories/new
     about: Report it in private.
   - name: The guide
-    url: https://prateeks16.github.io/trafficmcp/guide/
+    url: https://prateeks16.github.io/sentreq/guide/
     about: All commands, and the known limits.

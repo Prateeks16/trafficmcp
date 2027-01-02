@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/Prateeks16/trafficmcp/internal/compare"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/compare"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // compareJSON is a compare.Result, with the rows of the two sessions.

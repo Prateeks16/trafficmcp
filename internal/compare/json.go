@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/redact"
 )
 
 // node is a value in a JSON text. It knows its place, because what gets shown is

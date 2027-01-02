@@ -11,7 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/redact"
 )
 
 func ids(sessions []Session) []uint64 {

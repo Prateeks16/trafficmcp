@@ -33,8 +33,8 @@ func createRoot(keyPath, certPath string, now time.Time) error {
 	template := &x509.Certificate{
 		SerialNumber: serial,
 		Subject: pkix.Name{
-			CommonName:         "trafficmcp CA",
-			Organization:       []string{"trafficmcp"},
+			CommonName:         "sentreq CA",
+			Organization:       []string{"sentreq"},
 			OrganizationalUnit: []string{installName(now)},
 		},
 		NotBefore:             start,

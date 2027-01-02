@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/body"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/secrets"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/body"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/secrets"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 type replayArgs struct {
@@ -142,7 +142,7 @@ func (t *tools) replayTarget(s store.Session) (*url.URL, error) {
 		return nil, errors.New("this request has no http:// or https:// address")
 	}
 	if t.rules.Reserved(target) {
-		return nil, errors.New("this request was for trafficmcp itself, where a replay would have the rights of the user")
+		return nil, errors.New("this request was for sentreq itself, where a replay would have the rights of the user")
 	}
 	target.Fragment, target.RawFragment = "", ""
 	return target, nil

@@ -19,7 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/hosts"
+	"github.com/Prateeks16/sentreq/internal/hosts"
 )
 
 // Settings say how slow the network is. The zero value means that nothing is slowed.
@@ -235,7 +235,7 @@ type Link struct {
 }
 
 // ErrOffline is why nothing passes when the network is offline.
-var ErrOffline = errors.New("the simulated network of trafficmcp is offline")
+var ErrOffline = errors.New("the simulated network of sentreq is offline")
 
 // Delay waits as long as a request takes to get to its server and back.
 func (l *Link) Delay(ctx context.Context) error {

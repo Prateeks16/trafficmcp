@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/summary"
 )
 
 // This file writes rules as short texts, for lists in the web UI and for agents.

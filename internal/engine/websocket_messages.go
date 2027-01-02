@@ -3,7 +3,7 @@ package engine
 import (
 	"encoding/binary"
 
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // messageReader finds the messages in one direction of a WebSocket connection.

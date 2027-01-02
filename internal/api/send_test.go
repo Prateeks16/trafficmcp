@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // sender stands for the engine. It keeps the last request.
@@ -255,7 +255,7 @@ func TestRefusalsReadTheBody(t *testing.T) {
 	refusals := map[string]string{
 		"Origin: http://localhost:3000":                "403",
 		"Origin: https://a.test":                       "403",
-		"Trafficmcp-Agent: 1":                          "403",
+		"Sentreq-Agent: 1":                             "403",
 		"Content-Type: text/plain":                     "415",
 		"X-A: 1\r\nContent-Type: application/json\r\n": "200",
 	}

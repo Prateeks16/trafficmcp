@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Prateeks16/trafficmcp/internal/archive"
-	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/har"
-	"github.com/Prateeks16/trafficmcp/internal/saz"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/archive"
+	"github.com/Prateeks16/sentreq/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/har"
+	"github.com/Prateeks16/sentreq/internal/saz"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 func TestSAZAPI(t *testing.T) {
@@ -44,7 +44,7 @@ func TestSAZAPI(t *testing.T) {
 	}
 
 	masked := request(http.MethodGet, "/api/saz?filter=host:example.test", "")
-	if masked.Code != http.StatusOK || masked.Header().Get("Content-Disposition") != `attachment; filename="trafficmcp.saz"` {
+	if masked.Code != http.StatusOK || masked.Header().Get("Content-Disposition") != `attachment; filename="sentreq.saz"` {
 		t.Fatalf("export: %d %v", masked.Code, masked.Header())
 	}
 	if s := load(masked.Body.String()); !s.Imported || strings.Contains(s.URL+s.RequestHeader.Get("Authorization"), "-secret") {
@@ -89,7 +89,7 @@ func TestImportOnlyFromOwnPage(t *testing.T) {
 		for origin, status := range map[string]int{"": 200, "http://127.0.0.1:8889": 200, "http://localhost:3000": 403, "http://127.0.0.1:3000": 403, "null": 403} {
 			st := store.New(store.DefaultMaxBodyBytes)
 			r := httptest.NewRequest("POST", "http://127.0.0.1:8889"+path, strings.NewReader(file))
-			if origin != "" { // curl and trafficmcp itself send none
+			if origin != "" { // curl and sentreq itself send none
 				r.Header.Set("Origin", origin)
 			}
 			w := httptest.NewRecorder()

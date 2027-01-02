@@ -1,6 +1,6 @@
 // Command site makes the website: the front page, and the guide and the
 // changelog from their Markdown files. It is a module of its own, so that
-// trafficmcp itself does not depend on a Markdown library.
+// sentreq itself does not depend on a Markdown library.
 //
 //	go run . OUTPUT_FOLDER
 package main
@@ -27,7 +27,7 @@ import (
 //go:embed *.html static
 var files embed.FS
 
-const repository = "https://github.com/Prateeks16/trafficmcp"
+const repository = "https://github.com/Prateeks16/sentreq"
 
 // A page is a Markdown file of the repository that becomes a page here.
 type page struct {
@@ -41,8 +41,8 @@ type page struct {
 type heading struct{ ID, Text string }
 
 var pages = []page{
-	{File: "GUIDE.md", Path: "guide", Title: "Guide", Description: "How to get traffic into trafficmcp, connect a coding agent, and use rules, breakpoints and HAR files."},
-	{File: "CHANGELOG.md", Path: "changelog", Title: "Changelog", Description: "What is new in each version of trafficmcp."},
+	{File: "GUIDE.md", Path: "guide", Title: "Guide", Description: "How to get traffic into sentreq, connect a coding agent, and use rules, breakpoints and HAR files."},
+	{File: "CHANGELOG.md", Path: "changelog", Title: "Changelog", Description: "What is new in each version of sentreq."},
 }
 
 // copied are files that the pages share with the program and the README.
@@ -112,7 +112,7 @@ func build(repo, out string) error {
 	return errors.Join(
 		execute(templates, "index.html", filepath.Join(out, "index.html"), page{Root: "./"}),
 		// GitHub Pages serves this at any address, so its links cannot be relative.
-		execute(templates, "404.html", filepath.Join(out, "404.html"), page{Title: "Not found", Root: "/trafficmcp/"}),
+		execute(templates, "404.html", filepath.Join(out, "404.html"), page{Title: "Not found", Root: "/sentreq/"}),
 	)
 }
 

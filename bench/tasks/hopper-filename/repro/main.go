@@ -8,7 +8,7 @@ import (
 	"mime"
 	"time"
 
-	"trafficmcp/bench/internal/kit"
+	"sentreq/bench/internal/kit"
 )
 
 func main() {

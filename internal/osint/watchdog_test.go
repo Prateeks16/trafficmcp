@@ -15,9 +15,9 @@ import (
 // The tests of the watchdog need processes to kill. For that, this test program
 // starts itself again, and then does something else instead of testing.
 const (
-	roleVariable = "TRAFFICMCP_TEST_ROLE" // "parent" in the process to kill
-	fakeVariable = "TRAFFICMCP_TEST_FAKE" // path of the fake system; empty means the real one
-	fileVariable = "TRAFFICMCP_TEST_FILE" // path of the state file
+	roleVariable = "SENTREQ_TEST_ROLE" // "parent" in the process to kill
+	fakeVariable = "SENTREQ_TEST_FAKE" // path of the fake system; empty means the real one
+	fileVariable = "SENTREQ_TEST_FILE" // path of the state file
 )
 
 func TestMain(m *testing.M) {
@@ -42,7 +42,7 @@ func testSwitch(file string) *Switch {
 	if path := os.Getenv(fakeVariable); path != "" {
 		return &Switch{System: fakeProxy{path: path, writes: new(int)}, File: file}
 	}
-	if os.Getenv("TRAFFICMCP_SYSTEM_TESTS") != "1" {
+	if os.Getenv("SENTREQ_SYSTEM_TESTS") != "1" {
 		panic("no fake system, and no permission to use the real one")
 	}
 	system, err := SystemProxy()
@@ -52,7 +52,7 @@ func testSwitch(file string) *Switch {
 	return &Switch{System: system, File: file}
 }
 
-// parent does what "trafficmcp start -system-proxy" does, and waits for its end.
+// parent does what "sentreq start -system-proxy" does, and waits for its end.
 func parent() {
 	file := os.Getenv(fileVariable)
 	pipe, err := StartWatchdog(file)
@@ -134,7 +134,7 @@ func TestWatch(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, NothingToDo, true},
-		{"a new trafficmcp is on", func(t *testing.T, p *Switch) {
+		{"a new sentreq is on", func(t *testing.T, p *Switch) {
 			if _, err := p.RestoreLeftover(); err != nil {
 				t.Fatal(err)
 			}

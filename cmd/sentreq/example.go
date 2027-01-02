@@ -14,15 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/mcp"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/mcp"
 )
 
-// example is "trafficmcp example", for somebody who has just installed this. A
+// example is "sentreq example", for somebody who has just installed this. A
 // made-up shop takes one order and refuses another, and the user gets to find
 // out why. It is plain HTTP on this machine, so it needs no certificate.
 //
-// It uses the trafficmcp that runs, which can be one that an agent has started.
+// It uses the sentreq that runs, which can be one that an agent has started.
 // Without one, it runs its own until Ctrl-C.
 func example(ctx context.Context, args []string, out io.Writer) error {
 	var s settings
@@ -39,7 +39,7 @@ func example(ctx context.Context, args []string, out io.Writer) error {
 		checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		if _, notOurs := mcp.NewForwarder(checkCtx, "http://"+s.api+"/mcp"); notOurs != nil {
-			return fmt.Errorf("-api: %w, and no trafficmcp answers there: %w", err, notOurs)
+			return fmt.Errorf("-api: %w, and no sentreq answers there: %w", err, notOurs)
 		}
 		return showExample(ctx, s.listen, s.api, out)
 	}
@@ -58,7 +58,7 @@ func example(ctx context.Context, args []string, out io.Writer) error {
 		cancel()
 		return errors.Join(err, <-stopped)
 	}
-	fmt.Fprintln(out, "\ntrafficmcp runs until you press Ctrl-C.")
+	fmt.Fprintln(out, "\nsentreq runs until you press Ctrl-C.")
 	return <-stopped
 }
 
@@ -115,7 +115,7 @@ func showExample(ctx context.Context, proxyAddr, apiAddr string, out io.Writer) 
 		req.Header.Set("Authorization", "Bearer made-up-key-of-the-example")
 		res, err := client.Do(req)
 		if err != nil {
-			return fmt.Errorf("cannot send the example through the proxy at %s: %w\nIf your trafficmcp has another proxy address, name it with -listen. A breakpoint, a rule or a simulated network can stop the example too", proxyAddr, err)
+			return fmt.Errorf("cannot send the example through the proxy at %s: %w\nIf your sentreq has another proxy address, name it with -listen. A breakpoint, a rule or a simulated network can stop the example too", proxyAddr, err)
 		}
 		defer res.Body.Close()
 		_, err = io.Copy(io.Discard, res.Body)
@@ -139,16 +139,16 @@ func showExample(ctx context.Context, proxyAddr, apiAddr string, out io.Writer) 
 		key = "Cmd" // Ctrl and a click is a right click there
 	}
 	// "mcp install" is for the usual address only.
-	connect := `Run "trafficmcp mcp install" and restart it.`
+	connect := `Run "sentreq mcp install" and restart it.`
 	if apiAddr != defaultAPI {
-		connect = "Connect it to http://" + apiAddr + "/mcp, as this trafficmcp does not have the usual address."
+		connect = "Connect it to http://" + apiAddr + "/mcp, as this sentreq does not have the usual address."
 	}
 	fmt.Fprintf(out, `A small program has sent two orders to a made-up shop on this machine.
 The shop took request #%d. It refused #%d with status 400, and its answer says
 only "invalid order". Find out why:
 
   With your agent, ask:
-    Use trafficmcp to find out why the last order failed.
+    Use sentreq to find out why the last order failed.
 
   In the web UI, open http://%s/, go to the Log, click on #%d,
   and then on #%d while you hold %s.
@@ -206,7 +206,7 @@ func exampleOrders(ctx context.Context, apiAddr, shopAddr string) (good, bad uin
 			if parent.Err() != nil {
 				return 0, 0, parent.Err()
 			}
-			return 0, 0, fmt.Errorf("the two orders did not show up at %s as expected. Is the proxy of another trafficmcp at the address of -listen, or a rule on?", apiAddr)
+			return 0, 0, fmt.Errorf("the two orders did not show up at %s as expected. Is the proxy of another sentreq at the address of -listen, or a rule on?", apiAddr)
 		case <-time.After(50 * time.Millisecond):
 		}
 	}

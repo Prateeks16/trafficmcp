@@ -14,8 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/ca"
-	"github.com/Prateeks16/trafficmcp/internal/osint"
+	"github.com/Prateeks16/sentreq/internal/ca"
+	"github.com/Prateeks16/sentreq/internal/osint"
 )
 
 // The tests of the commands use these fakes instead of the real system.
@@ -83,7 +83,7 @@ func TestTrustCommands(t *testing.T) {
 	}{
 		{"status before", truster.status, []string{"not trusted by", truster.ca.CertPath(), thumbprint}, 0},
 		{"untrust too early", truster.remove, []string{"nothing to remove"}, 0},
-		{"trust", truster.add, []string{"Windows now asks", thumbprint, "Done", "security.enterprise_roots.enabled", "trafficmcp-ca.key"}, 1},
+		{"trust", truster.add, []string{"Windows now asks", thumbprint, "Done", "security.enterprise_roots.enabled", "sentreq-ca.key"}, 1},
 		{"trust again", truster.add, []string{"already"}, 1},
 		{"status after", truster.status, []string{"trusted by this system"}, 1},
 		{"untrust", truster.remove, []string{"Windows now asks whether to remove", "Done"}, 2},
@@ -325,10 +325,10 @@ func TestNextSteps(t *testing.T) {
 	s := settings{listen: defaultListen, api: defaultAPI}
 	want := `
 Next steps:
-  HTTPS:         trafficmcp trust
-  Terminal:      trafficmcp env | Invoke-Expression
-  Browsers:      trafficmcp start -system-proxy
-  MCP client:    let it run "trafficmcp mcp", or connect it to http://127.0.0.1:8889/mcp
+  HTTPS:         sentreq trust
+  Terminal:      sentreq env | Invoke-Expression
+  Browsers:      sentreq start -system-proxy
+  MCP client:    let it run "sentreq mcp", or connect it to http://127.0.0.1:8889/mcp
 
 `
 	if got := nextSteps(false, s, "powershell"); got != want {
@@ -336,7 +336,7 @@ Next steps:
 	}
 	s.listen, s.systemProxy = "127.0.0.1:9999", true
 	got := nextSteps(true, s, "bash")
-	if strings.Contains(got, "trafficmcp trust") || strings.Contains(got, "-system-proxy") || !strings.Contains(got, `eval "$(trafficmcp env -listen 127.0.0.1:9999)"`) {
+	if strings.Contains(got, "sentreq trust") || strings.Contains(got, "-system-proxy") || !strings.Contains(got, `eval "$(sentreq env -listen 127.0.0.1:9999)"`) {
 		t.Errorf("with everything done, got:\n%s", got)
 	}
 }
@@ -347,7 +347,7 @@ func TestMain(m *testing.M) {
 		return
 	}
 	// Keep config and captured bodies in scratch space on every system.
-	dir, err := os.MkdirTemp("", "trafficmcp-test-")
+	dir, err := os.MkdirTemp("", "sentreq-test-")
 	if err != nil {
 		panic(err)
 	}

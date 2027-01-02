@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 func newRequest(t *testing.T, method, address, body string) *http.Request {
@@ -101,7 +101,7 @@ func TestReplayRefusesPassthrough(t *testing.T) {
 	}
 }
 
-// A rule of the user can send requests to trafficmcp itself. With a replay, an
+// A rule of the user can send requests to sentreq itself. With a replay, an
 // agent could then call the API as if it were the user.
 func TestReplayNeverReachesOurAPI(t *testing.T) {
 	api := startServer(t, false, false, echo)

@@ -146,7 +146,7 @@ export class ModelUsage {
     this.reset();
   }
 
-  // reset is for a restart of trafficmcp, where the IDs start at 1 again.
+  // reset is for a restart of sentreq, where the IDs start at 1 again.
   reset() {
     this.known = new Map(); // by ID; null for a call that the server has no more
     this.loading = false;

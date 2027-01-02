@@ -3,7 +3,7 @@
 // api lets the user decide.
 //
 // Many things can end a wait: the user, the time limit, a client that leaves, a
-// rule that is turned off, or the end of trafficmcp. Exactly one of them counts,
+// rule that is turned off, or the end of sentreq. Exactly one of them counts,
 // the first. Whoever comes later hears that nothing waits any more.
 package breakpoints
 

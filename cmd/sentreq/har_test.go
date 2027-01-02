@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Prateeks16/trafficmcp/internal/api"
-	"github.com/Prateeks16/trafficmcp/internal/archive"
-	"github.com/Prateeks16/trafficmcp/internal/saz"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/api"
+	"github.com/Prateeks16/sentreq/internal/archive"
+	"github.com/Prateeks16/sentreq/internal/saz"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // A file goes out in one format, comes in, and goes out in the other one.

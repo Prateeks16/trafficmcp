@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/Prateeks16/trafficmcp/internal/network"
+	"github.com/Prateeks16/sentreq/internal/network"
 )
 
 // networkAPI lets the user simulate a slow network. Agents cannot: they have the

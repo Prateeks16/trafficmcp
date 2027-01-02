@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"trafficmcp/bench/internal/kit"
+	"sentreq/bench/internal/kit"
 )
 
 func main() {

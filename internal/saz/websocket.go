@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/har"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/har"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // The messages of a WebSocket connection are one after the other in raw/01_w.txt.

@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/store"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/store"
+	"github.com/Prateeks16/sentreq/internal/summary"
 )
 
 // Result has what two exchanges, A and B, have in common and what not.

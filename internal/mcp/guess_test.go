@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // letters is a list of the characters of a text in JSON, such as ["a","b"].

@@ -363,7 +363,7 @@ func TestRelayIsPrivate(t *testing.T) {
 	}
 	defer up.close()
 	relay := *up.relay
-	relay.User = url.UserPassword("trafficmcp", "guess")
+	relay.User = url.UserPassword("sentreq", "guess")
 	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(&relay)}, Timeout: 5 * time.Second}
 	for _, address := range []string{"http://plain.test/", "https://secure.test/"} {
 		response, err := client.Get(address)

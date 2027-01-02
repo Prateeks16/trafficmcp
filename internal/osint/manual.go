@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/shell"
+	"github.com/Prateeks16/sentreq/internal/shell"
 )
 
 // This file is for systems where the user has to do a part by hand. It has no
@@ -81,11 +81,11 @@ func (linuxTrust) Remove(*x509.Certificate) error {
 }
 
 const addSteps = `Debian, Ubuntu:
-  sudo cp CERT /usr/local/share/ca-certificates/trafficmcp-ca.crt
+  sudo cp CERT /usr/local/share/ca-certificates/sentreq-ca.crt
   sudo update-ca-certificates
 
 Fedora, RHEL:
-  sudo cp CERT /etc/pki/ca-trust/source/anchors/trafficmcp-ca.pem
+  sudo cp CERT /etc/pki/ca-trust/source/anchors/sentreq-ca.pem
   sudo update-ca-trust
 
 Arch:
@@ -93,31 +93,31 @@ Arch:
 
 Chrome and Chromium have a list of their own. certutil is in the package
 libnss3-tools (Debian, Ubuntu), nss-tools (Fedora) or nss (Arch):
-  certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "trafficmcp CA" -i CERT
+  certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "sentreq CA" -i CERT
 `
 
 const removeSteps = `Debian, Ubuntu:
-  sudo rm /usr/local/share/ca-certificates/trafficmcp-ca.crt
+  sudo rm /usr/local/share/ca-certificates/sentreq-ca.crt
   sudo update-ca-certificates --fresh
 
 Fedora, RHEL:
-  sudo rm /etc/pki/ca-trust/source/anchors/trafficmcp-ca.pem
+  sudo rm /etc/pki/ca-trust/source/anchors/sentreq-ca.pem
   sudo update-ca-trust
 
 Arch:
-  trust list --filter=ca-anchors    (shows the pkcs11: address of "trafficmcp CA")
+  trust list --filter=ca-anchors    (shows the pkcs11: address of "sentreq CA")
   sudo trust anchor --remove "<that address>"
 
 Chrome and Chromium:
-  certutil -d sql:$HOME/.pki/nssdb -D -n "trafficmcp CA"
+  certutil -d sql:$HOME/.pki/nssdb -D -n "sentreq CA"
 `
 
-// manualProxy returns the error for desktops that trafficmcp does not know.
+// manualProxy returns the error for desktops that sentreq does not know.
 func manualProxy() error {
-	return &ManualError{Steps: `In the network settings of your desktop, set the address of the trafficmcp
+	return &ManualError{Steps: `In the network settings of your desktop, set the address of the sentreq
 proxy (see "Proxy:" above) as the proxy for HTTP and for HTTPS, and
 "localhost, 127.0.0.0/8, ::1" as the addresses without a proxy. Remove it
-again when you stop trafficmcp. For programs in a terminal, use
-"trafficmcp env" instead.
+again when you stop sentreq. For programs in a terminal, use
+"sentreq env" instead.
 `}
 }

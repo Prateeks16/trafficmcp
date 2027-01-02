@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/body"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/body"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // webSocketJSON is what went over a WebSocket connection.

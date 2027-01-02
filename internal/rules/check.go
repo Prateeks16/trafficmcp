@@ -16,8 +16,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/redact"
 )
 
 // FieldError says which field of a rule is wrong. The UI shows it there.
@@ -251,14 +251,14 @@ func checkStatus(field string, status int) error {
 }
 
 // ours are headers that belong to one connection, or that depend on the body.
-// trafficmcp works them out by itself.
+// sentreq works them out by itself.
 var ours = map[string]bool{
 	"Connection": true, "Content-Length": true, "Host": true, "Keep-Alive": true,
 	"Proxy-Authenticate": true, "Proxy-Authorization": true, "Proxy-Connection": true,
 	"Te": true, "Trailer": true, "Transfer-Encoding": true, "Upgrade": true,
 }
 
-// IsOurs reports whether trafficmcp works out this header by itself.
+// IsOurs reports whether sentreq works out this header by itself.
 func IsOurs(name string) bool { return ours[http.CanonicalHeaderKey(name)] }
 
 const (
@@ -272,7 +272,7 @@ func CheckHeader(h Header) error {
 	case !token.MatchString(h.Name):
 		return fmt.Errorf("%q is not the name of a header", h.Name)
 	case IsOurs(h.Name):
-		return fmt.Errorf("%s cannot be set, because trafficmcp works it out by itself", h.Name)
+		return fmt.Errorf("%s cannot be set, because sentreq works it out by itself", h.Name)
 	case len(h.Value) > maxValue:
 		return fmt.Errorf("the value of %s is longer than %d bytes", h.Name, maxValue)
 	case strings.ContainsFunc(h.Value, func(c rune) bool { return c < ' ' && c != '\t' || c == 0x7f }):

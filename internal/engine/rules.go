@@ -11,10 +11,10 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
-	"github.com/Prateeks16/trafficmcp/internal/body"
-	"github.com/Prateeks16/trafficmcp/internal/network"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/body"
+	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // ruled is what rules do to one exchange. It goes from the request to the
@@ -106,7 +106,7 @@ func (c *capture) applyRules(f *proxy.Flow) *rules.Active {
 		}
 		if to := rule.Remote(f.Request.URL); to != nil && r.askedURL == "" {
 			if (rule.By == rules.Agent || c.isAgents(f)) && c.rules.Reserved(to) {
-				r.use(rule, "not applied: an agent cannot send requests to trafficmcp itself")
+				r.use(rule, "not applied: an agent cannot send requests to sentreq itself")
 				continue
 			}
 			r.askedURL = f.Request.URL.String()

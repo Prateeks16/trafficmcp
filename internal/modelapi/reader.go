@@ -4,7 +4,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // maxKept is for how many calls a Reader remembers the tokens, at most 1 KB

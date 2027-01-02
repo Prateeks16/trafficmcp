@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/har"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/har"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 func read(archive []byte) (int, har.ImportResult, error) {
@@ -266,7 +266,7 @@ func TestReadOfHostileFilesIsFast(t *testing.T) {
 
 func FuzzRead(f *testing.F) {
 	request := []byte("POST /a?token=1 HTTP/1.1\r\nHost: a.test\r\n:scheme: https\r\n\r\nx=1")
-	f.Add(request, []byte("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nA: b\r\n c\r\n\r\n3\r\nabc\r\n0\r\n\r\n"), []byte(`<Session BitFlags="1"><SessionTimers ClientBeginRequest="2026-12-24T10:00:00Z" ClientDoneResponse="2026-12-24T10:00:01Z"/><SessionFlags><SessionFlag N="x-trafficmcp" V="{&quot;_paused&quot;:true}"/></SessionFlags></Session>`),
+	f.Add(request, []byte("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nA: b\r\n c\r\n\r\n3\r\nabc\r\n0\r\n\r\n"), []byte(`<Session BitFlags="1"><SessionTimers ClientBeginRequest="2026-12-24T10:00:00Z" ClientDoneResponse="2026-12-24T10:00:01Z"/><SessionFlags><SessionFlag N="x-sentreq" V="{&quot;_paused&quot;:true}"/></SessionFlags></Session>`),
 		[]byte("Request-Length: 7\r\nDoneRead: 2026-12-24T10:00:00Z\r\n\r\n\x81\x81\x00\x00\x00\x01x\r\nResponse-Length: 4\r\n\r\n\x88\x02\x03\xe8"))
 	f.Add([]byte("CONNECT a:1 HTTP/1.1\n\n"), []byte("HTTP/2 204\nContent-Encoding: gzip\n\nx"), []byte("<"), []byte{})
 	f.Fuzz(func(t *testing.T, c, s, m, w []byte) {
@@ -299,13 +299,13 @@ func FuzzArchive(f *testing.F) {
 
 // TestFolder tries real files, and says what does not work and why:
 //
-//	TRAFFICMCP_SAZ_FOLDER=C:\my\files go test ./internal/saz -run TestFolder -v
+//	SENTREQ_SAZ_FOLDER=C:\my\files go test ./internal/saz -run TestFolder -v
 //
 // It reads everything in the folder that ends in .saz.
 func TestFolder(t *testing.T) {
-	folder := os.Getenv("TRAFFICMCP_SAZ_FOLDER")
+	folder := os.Getenv("SENTREQ_SAZ_FOLDER")
 	if folder == "" {
-		t.Skip("TRAFFICMCP_SAZ_FOLDER is not set")
+		t.Skip("SENTREQ_SAZ_FOLDER is not set")
 	}
 	names, err := filepath.Glob(filepath.Join(folder, "*.saz"))
 	if err != nil || len(names) == 0 {

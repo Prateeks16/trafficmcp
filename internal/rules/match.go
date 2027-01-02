@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/hosts"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/secrets"
+	"github.com/Prateeks16/sentreq/internal/hosts"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/secrets"
 )
 
 // Request is what rules look at.

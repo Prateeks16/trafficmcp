@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/body"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/body"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // maxBody is the longest body that gets decoded, in bytes. Longer ones would take

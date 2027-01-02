@@ -1,11 +1,11 @@
 # yaml-language-server: $schema=https://goreleaser.com/static/schema.json
 version: 2
-project_name: trafficmcp
+project_name: sentreq
 
 builds:
-  - id: trafficmcp
-    main: ./cmd/trafficmcp
-    binary: trafficmcp
+  - id: sentreq
+    main: ./cmd/sentreq
+    binary: sentreq
     env:
       - CGO_ENABLED=0
     flags:
@@ -17,7 +17,7 @@ builds:
     goarch: [amd64, arm64]
 
 archives:
-  - ids: [trafficmcp]
+  - ids: [sentreq]
     formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
@@ -50,23 +50,23 @@ checksum:
   name_template: checksums.txt
 
 nfpms:
-  - ids: [trafficmcp]
+  - ids: [sentreq]
     formats: [deb, rpm]
     file_name_template: "{{ .ConventionalFileName }}"
     bindir: /usr/bin
-    homepage: https://github.com/Prateeks16/trafficmcp
+    homepage: https://github.com/Prateeks16/sentreq
     maintainer: Prateek Sahu
     description: Local HTTP and HTTPS debugging proxy
     license: MIT
     contents:
       - src: LICENSE
-        dst: /usr/share/doc/trafficmcp/LICENSE
+        dst: /usr/share/doc/sentreq/LICENSE
       - src: THIRD_PARTY_NOTICES.txt
-        dst: /usr/share/doc/trafficmcp/THIRD_PARTY_NOTICES.txt
+        dst: /usr/share/doc/sentreq/THIRD_PARTY_NOTICES.txt
 
 scoops:
-  - name: trafficmcp
-    homepage: https://github.com/Prateeks16/trafficmcp
+  - name: sentreq
+    homepage: https://github.com/Prateeks16/sentreq
     description: Local HTTP and HTTPS debugging proxy
     license: MIT
     skip_upload: '{{ not (isEnvSet "SCOOP_BUCKET_TOKEN") }}'
@@ -76,12 +76,12 @@ scoops:
       token: '{{ envOrDefault "SCOOP_BUCKET_TOKEN" "" }}'
 
 winget:
-  - name: trafficmcp
-    package_identifier: Prateeks16.trafficmcp
+  - name: sentreq
+    package_identifier: Prateeks16.sentreq
     publisher: Prateeks16
     short_description: Local HTTP and HTTPS debugging proxy
     license: MIT
-    homepage: https://github.com/Prateeks16/trafficmcp
+    homepage: https://github.com/Prateeks16/sentreq
     skip_upload: true
     # GoReleaser needs a repository name to write the local manifests.
     repository:

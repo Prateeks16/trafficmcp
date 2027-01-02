@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Prateeks16/trafficmcp/internal/ca"
+	"github.com/Prateeks16/sentreq/internal/ca"
 )
 
 // This file uses the real system. This first test only reads.
@@ -50,14 +50,14 @@ func testCA(t *testing.T) (*x509.Certificate, string) {
 
 // changesSystem skips a test, unless the user allows it to change the system:
 //
-//	TRAFFICMCP_SYSTEM_TESTS=1 go test -v -run System ./internal/osint
+//	SENTREQ_SYSTEM_TESTS=1 go test -v -run System ./internal/osint
 //
 // Each test restores the settings it changed. The trust test can show a
 // dialog that somebody has to answer.
 func changesSystem(t *testing.T) {
 	t.Helper()
-	if os.Getenv("TRAFFICMCP_SYSTEM_TESTS") != "1" {
-		t.Skip("changes the real system, so it needs TRAFFICMCP_SYSTEM_TESTS=1")
+	if os.Getenv("SENTREQ_SYSTEM_TESTS") != "1" {
+		t.Skip("changes the real system, so it needs SENTREQ_SYSTEM_TESTS=1")
 	}
 }
 

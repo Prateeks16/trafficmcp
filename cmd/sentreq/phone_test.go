@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/android"
-	"github.com/Prateeks16/trafficmcp/internal/ca"
-	"github.com/Prateeks16/trafficmcp/internal/osint"
+	"github.com/Prateeks16/sentreq/internal/android"
+	"github.com/Prateeks16/sentreq/internal/ca"
+	"github.com/Prateeks16/sentreq/internal/osint"
 )
 
 const emulator = "emulator-5554"
@@ -159,7 +159,7 @@ func (f closeFunc) Close() error { return f() }
 func testPhoneCapture(t *testing.T, a *app) {
 	t.Helper()
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, "trafficmcp phone")
+		fmt.Fprint(w, "sentreq phone")
 	}))
 	defer target.Close()
 	proxy, err := url.Parse("http://" + a.proxyListener.Addr().String())

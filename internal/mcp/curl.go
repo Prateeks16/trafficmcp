@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/curl"
-	"github.com/Prateeks16/trafficmcp/internal/shell"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/curl"
+	"github.com/Prateeks16/sentreq/internal/shell"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // maxInlineBody is the longest body that becomes part of the command, in bytes.

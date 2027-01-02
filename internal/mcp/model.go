@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/modelapi"
-	"github.com/Prateeks16/trafficmcp/internal/store"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
+	"github.com/Prateeks16/sentreq/internal/modelapi"
+	"github.com/Prateeks16/sentreq/internal/store"
+	"github.com/Prateeks16/sentreq/internal/summary"
 )
 
 // This file shows calls to language models. As events of a stream, a reply of ten

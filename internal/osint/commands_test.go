@@ -211,10 +211,10 @@ func TestLinuxTrust(t *testing.T) {
 		t.Fatalf("Add = %v, want a ManualError", err)
 	}
 	for _, want := range []string{
-		"sudo cp '/home/ann b/ca.pem' /usr/local/share/ca-certificates/trafficmcp-ca.crt\n  sudo update-ca-certificates\n",
+		"sudo cp '/home/ann b/ca.pem' /usr/local/share/ca-certificates/sentreq-ca.crt\n  sudo update-ca-certificates\n",
 		"sudo update-ca-trust\n",
 		"sudo trust anchor --store '/home/ann b/ca.pem'\n",
-		`certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "trafficmcp CA" -i '/home/ann b/ca.pem'`,
+		`certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "sentreq CA" -i '/home/ann b/ca.pem'`,
 	} {
 		if !strings.Contains(manual.Steps, want) {
 			t.Errorf("%q is missing in:\n%s", want, manual.Steps)

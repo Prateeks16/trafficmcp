@@ -1,5 +1,5 @@
 // Package demo makes up sessions, to try the web UI with a lot of traffic and
-// without a program that causes it. "trafficmcp start -demo N" uses it.
+// without a program that causes it. "sentreq start -demo N" uses it.
 package demo
 
 import (
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // interval is the time between two new sessions.

@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/body"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
+	"github.com/Prateeks16/sentreq/internal/body"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/summary"
 )
 
 // This file is for requests and responses that the user edits in the page: how
@@ -148,7 +148,7 @@ func (e editJSON) header(original http.Header) (http.Header, error) {
 			return nil, &rules.FieldError{Field: "headers", Message: err.Error()}
 		}
 		if strings.EqualFold(h.Name, "Content-Encoding") {
-			return nil, &rules.FieldError{Field: "headers", Message: "leave out Content-Encoding, because trafficmcp works it out by itself"}
+			return nil, &rules.FieldError{Field: "headers", Message: "leave out Content-Encoding, because sentreq works it out by itself"}
 		}
 		header.Add(h.Name, h.Value)
 		size += len(h.Name) + len(h.Value)
@@ -170,7 +170,7 @@ func (e editJSON) target(m message, set *rules.Set) (method string, address *url
 	}
 	address, err = parseTarget(m.originalURL(e.URL))
 	if err == nil && set.Reserved(address) {
-		err = errors.New("this is the address of trafficmcp itself")
+		err = errors.New("this is the address of sentreq itself")
 	}
 	if err != nil {
 		return "", nil, &rules.FieldError{Field: "url", Message: err.Error()}

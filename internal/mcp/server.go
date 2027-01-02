@@ -16,14 +16,14 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Prateeks16/trafficmcp/internal/modelapi"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/modelapi"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // serverName is how the server introduces itself to clients.
-const serverName = "trafficmcp"
+const serverName = "sentreq"
 
 // Version is what the server and the forwarder report as theirs. The command
 // sets it when it starts.
@@ -104,7 +104,7 @@ func NewServer(opts Options) *mcp.Server {
 	return server
 }
 
-const instructions = `trafficmcp records the HTTP and HTTPS requests of programs on this machine. Start with list_requests or search, then use get_request for one of them. Use changes_since or wait_for_request to see what an action of yours caused.
+const instructions = `sentreq records the HTTP and HTTPS requests of programs on this machine. Start with list_requests or search, then use get_request for one of them. Use changes_since or wait_for_request to see what an action of yours caused.
 
 In a list, each line is: ID STATUS METHOD URL SIZE DURATION TYPE. The status is "-" if the server never answered. A WebSocket connection has the type "websocket", is listed as soon as it is open, and has the number of its messages at the end. A call to a language model has "tokens=INPUT+OUTPUT" there. With "waiting=request" or "waiting=response" at the end, an exchange waits at a breakpoint until the user lets it go on in the web UI, which you cannot do; it stays under the same ID, so ask for that later.
 
@@ -118,7 +118,7 @@ func NewHTTPHandler(server *mcp.Server) http.Handler {
 	return mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return server },
 		// Every request stands for itself, as the tools remember nothing between
-		// calls. So clients keep working when trafficmcp restarts.
+		// calls. So clients keep working when sentreq restarts.
 		&mcp.StreamableHTTPOptions{Stateless: true},
 	)
 }
@@ -129,7 +129,7 @@ func ServeStdio(ctx context.Context, server *mcp.Server) error {
 	return server.Run(ctx, &mcp.StdioTransport{})
 }
 
-const filterHelp = `A filter is a list of terms, and all of them must match: a word searches in the URL; host:example.com (also its subdomains); status:404, status:4xx or status:>=400; method:POST; type:json, type:websocket or type:model (calls to language models); process:node (the program that sent it); error (failed requests); rule (changed or answered by a rule of trafficmcp). A minus excludes: -host:google.com.`
+const filterHelp = `A filter is a list of terms, and all of them must match: a word searches in the URL; host:example.com (also its subdomains); status:404, status:4xx or status:>=400; method:POST; type:json, type:websocket or type:model (calls to language models); process:node (the program that sent it); error (failed requests); rule (changed or answered by a rule of sentreq). A minus excludes: -host:google.com.`
 
 func (t *tools) register(server *mcp.Server) {
 	add(server, "list_requests",

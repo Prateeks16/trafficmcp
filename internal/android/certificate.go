@@ -10,7 +10,7 @@ import (
 
 // RemoteCertificate is the public PEM certificate, with the .crt extension
 // used by Android's certificate picker.
-const RemoteCertificate = "/sdcard/Download/trafficmcp-ca.crt"
+const RemoteCertificate = "/sdcard/Download/sentreq-ca.crt"
 
 // ShowInstall opens an installer on older Android, or Security Settings on
 // Android 11 and later. The user confirms the CA installation on the device.
@@ -42,7 +42,7 @@ func (d *Device) startActivity(ctx context.Context, action string, args ...strin
 }
 
 const installSteps = `On Android 11 and later, open Settings > Security > Encryption & credentials > Install a certificate > CA certificate.
-Pick trafficmcp-ca.crt from Downloads and confirm the installation.
+Pick sentreq-ca.crt from Downloads and confirm the installation.
 Remove the installed CA from Settings > Security > Encryption & credentials > Trusted credentials > User when finished debugging.
 
 For your debug build, add res/xml/network_security_config.xml (or merge into your existing file):

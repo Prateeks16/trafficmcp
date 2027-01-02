@@ -8,9 +8,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
+	"github.com/Prateeks16/sentreq/internal/summary"
 )
 
 // sendAPI sends the requests that the user writes in the page. They can go

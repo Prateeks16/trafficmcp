@@ -95,7 +95,7 @@ export class Detail {
   }
 
   // loadOriginal returns null if the original is gone. A new one replaces it when
-  // the memory of trafficmcp is full.
+  // the memory of sentreq is full.
   async loadOriginal(id, signal) {
     try {
       return await loadDetail(id, signal);
@@ -143,7 +143,7 @@ export class Detail {
     if (tunnel) {
       this.request.showNote(...timingView(data));
       this.response.showNote(element('p', 'note',
-        'trafficmcp passed this connection on without decrypting it, so there is no request or response to show.'));
+        'sentreq passed this connection on without decrypting it, so there is no request or response to show.'));
       return;
     }
     this.request.show(data, { headers: data.request.headers.length, query: queryOf(data.url).length });

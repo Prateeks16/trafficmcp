@@ -80,14 +80,14 @@ func TestSocketInode(t *testing.T) {
 
 func TestFromLsof(t *testing.T) {
 	output := strings.Join([]string{
-		"p10", "ctrafficmcp", "f7", "n127.0.0.1:8888->127.0.0.1:50000",
+		"p10", "csentreq", "f7", "n127.0.0.1:8888->127.0.0.1:50000",
 		"p20", `cGoogle\x20Chrome\x20Helper`, "f21", "n127.0.0.1:50000->127.0.0.1:8888", "",
 	}, "\n")
 	client, server := netip.MustParseAddrPort("127.0.0.1:50000"), netip.MustParseAddrPort("127.0.0.1:8888")
 	if got, want := fromLsof(output, client, server), (Program{"Google Chrome Helper", 20}); got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
-	for _, other := range []string{"", "p10\nctrafficmcp\nn127.0.0.1:8888->127.0.0.1:50000\n", "n127.0.0.1:50000->127.0.0.1:8888"} {
+	for _, other := range []string{"", "p10\ncsentreq\nn127.0.0.1:8888->127.0.0.1:50000\n", "n127.0.0.1:50000->127.0.0.1:8888"} {
 		if got := fromLsof(other, client, server); got != (Program{}) {
 			t.Errorf("%q: %+v", other, got)
 		}

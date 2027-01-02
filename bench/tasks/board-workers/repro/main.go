@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/exec"
 
-	"trafficmcp/bench/internal/kit"
+	"sentreq/bench/internal/kit"
 )
 
 func main() {

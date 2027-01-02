@@ -12,7 +12,7 @@ const (
 	owner      = 123
 	port       = 8888
 	address    = "127.0.0.1:8888"
-	certPath   = "trafficmcp-ca.pem"
+	certPath   = "sentreq-ca.pem"
 )
 
 func settingsRead(http, host, port, exclusions, pac string) []command {
@@ -32,7 +32,7 @@ func onCommands(http, host, port, exclusions, pac string) []command {
 		command{args: "reverse --no-rebind tcp:8888 tcp:8888"},
 		command{args: "shell settings put global http_proxy '127.0.0.1:8888'"},
 		command{"shell settings get global http_proxy", address + "\n", ""},
-		command{args: "push trafficmcp-ca.pem " + RemoteCertificate},
+		command{args: "push sentreq-ca.pem " + RemoteCertificate},
 	)
 }
 

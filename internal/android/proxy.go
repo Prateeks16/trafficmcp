@@ -25,7 +25,7 @@ const (
 var proxyKeys = []string{httpProxy, proxyHost, proxyPort, "global_http_proxy_exclusion_list", "global_proxy_pac_url"}
 
 // Device holds the per-device lock until Close. The settings, port and
-// certificate file must be changed by only one trafficmcp at a time.
+// certificate file must be changed by only one sentreq at a time.
 type Device struct {
 	adb    ADB
 	serial string
@@ -46,7 +46,7 @@ func Open(adb ADB, dir, serial string) (*Device, error) {
 	}
 	if err := lockFile(lock); err != nil {
 		lock.Close()
-		return nil, fmt.Errorf("lock Android device %s (is another trafficmcp using it?): %w", serial, err)
+		return nil, fmt.Errorf("lock Android device %s (is another sentreq using it?): %w", serial, err)
 	}
 	return &Device{adb: adb, serial: serial, file: file, lock: lock}, nil
 }
@@ -107,7 +107,7 @@ func (d *Device) checkFilesAndPort(ctx context.Context, s state) error {
 		return err
 	}
 	if strings.TrimSpace(out) != "absent" {
-		return fmt.Errorf("move or remove the existing %s on Android before starting trafficmcp", RemoteCertificate)
+		return fmt.Errorf("move or remove the existing %s on Android before starting sentreq", RemoteCertificate)
 	}
 	return nil
 }
@@ -132,7 +132,7 @@ func (d *Device) Restore(ctx context.Context, owner int) (string, error) {
 	}
 	message, err := d.restore(ctx, s)
 	if err != nil {
-		return "", fmt.Errorf("could not finish restoring Android device %s: %w\nSettings were saved and will be restored the next time you run trafficmcp phone or phone off for this device while it is connected", d.serial, err)
+		return "", fmt.Errorf("could not finish restoring Android device %s: %w\nSettings were saved and will be restored the next time you run sentreq phone or phone off for this device while it is connected", d.serial, err)
 	}
 	if err := os.Remove(d.file); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
@@ -161,7 +161,7 @@ func (d *Device) restore(ctx context.Context, s *state) (string, error) {
 	if _, err := d.run(ctx, "shell", "rm", "-f", RemoteCertificate); err != nil {
 		return "", err
 	}
-	return message + " Removed the trafficmcp connection and download.", nil
+	return message + " Removed the sentreq connection and download.", nil
 }
 
 func (d *Device) restoreSettings(ctx context.Context, s *state, current string) error {

@@ -32,7 +32,7 @@ func TestLinks(t *testing.T) {
 			links++
 			path, fragment, _ := strings.Cut(match[1], "#")
 			target := filepath.Join(out, filepath.Dir(name), path)
-			if rest, found := strings.CutPrefix(path, "/trafficmcp/"); found {
+			if rest, found := strings.CutPrefix(path, "/sentreq/"); found {
 				target = filepath.Join(out, rest)
 			} else if path == "" {
 				target = filepath.Join(out, name)

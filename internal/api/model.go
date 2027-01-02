@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/modelapi"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/modelapi"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // modelJSON is a call to a language model, see package modelapi.

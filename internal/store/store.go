@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/redact"
 )
 
 // DefaultMaxBodyBytes is how many bytes of bodies a store keeps by default (1 GB).

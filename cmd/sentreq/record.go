@@ -17,18 +17,18 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/archive"
-	"github.com/Prateeks16/trafficmcp/internal/engine"
-	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/osint"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/archive"
+	"github.com/Prateeks16/sentreq/internal/engine"
+	"github.com/Prateeks16/sentreq/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/osint"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // These exit codes say that something went wrong around the command, and not in
 // it. Other programs that run a command, such as env and docker, use the same.
 const (
-	exitOurs     = 125 // trafficmcp itself failed
+	exitOurs     = 125 // sentreq itself failed
 	exitNotRun   = 126 // the command is there, but could not be started
 	exitNotFound = 127
 	exitSignal   = 128 // plus the number of the signal that ended the command
@@ -46,7 +46,7 @@ type recordOptions struct {
 	command   []string
 }
 
-// record is "trafficmcp record": it runs a command with a proxy of its own, and
+// record is "sentreq record": it runs a command with a proxy of its own, and
 // saves what the command sent and received. It returns the exit code. All
 // messages go to stderr, because the output of the command belongs to it.
 func record(ctx context.Context, args []string) int {
@@ -59,7 +59,7 @@ func record(ctx context.Context, args []string) int {
 	}
 	code, err := options.run(ctx, os.Stderr)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "trafficmcp:", err)
+		fmt.Fprintln(os.Stderr, "sentreq:", err)
 	}
 	return code
 }
@@ -69,10 +69,10 @@ func parseRecord(args []string) (*recordOptions, error) {
 	// Not flag.ExitOnError: that exits with 2, which a command can use as well.
 	flags := flag.NewFlagSet("record", flag.ContinueOnError)
 	flags.Usage = func() {
-		fmt.Fprint(flags.Output(), "Usage: trafficmcp record [flags] -- command [args...]\n")
+		fmt.Fprint(flags.Output(), "Usage: sentreq record [flags] -- command [args...]\n")
 		flags.PrintDefaults()
 	}
-	flags.StringVar(&o.har, "har", "trafficmcp.har", "save the requests to this `file`; if its name ends in .saz, in the format of Fiddler")
+	flags.StringVar(&o.har, "har", "sentreq.har", "save the requests to this `file`; if its name ends in .saz, in the format of Fiddler")
 	flags.BoolVar(&o.local, "local", false, "record requests to localhost too")
 	flags.BoolVar(&o.unmaskAll, "unmask-all", false, "save raw values, including passwords and tokens")
 	o.registerCapture(flags)
@@ -127,7 +127,7 @@ func (o *recordOptions) run(ctx context.Context, messages io.Writer) (int, error
 	}
 	unfinished := finish(proxy.proxy)
 	if err := <-stopped; !errors.Is(err, http.ErrServerClosed) {
-		fmt.Fprintln(messages, "trafficmcp: the proxy stopped too early:", err)
+		fmt.Fprintln(messages, "sentreq: the proxy stopped too early:", err)
 	}
 	if err := o.save(proxy.sessions, unfinished, messages); err != nil {
 		return exitOurs, fmt.Errorf("-har: %w", err)
@@ -149,14 +149,14 @@ func checkTarget(file string) error {
 		return fmt.Errorf("%s is not a folder", folder)
 	}
 	// Permissions work differently on each system, so just try.
-	trial, err := os.CreateTemp(folder, ".trafficmcp-*")
+	trial, err := os.CreateTemp(folder, ".sentreq-*")
 	if err != nil {
 		return err
 	}
 	return errors.Join(trial.Close(), os.Remove(trial.Name()))
 }
 
-// environment is ours plus the variables that "trafficmcp env" prints, and
+// environment is ours plus the variables that "sentreq env" prints, and
 // without the login of the upstream proxy, which is not for the command. Names
 // of variables ignore case on Windows.
 func (o *recordOptions) environment(proxy *capture) ([]string, error) {
@@ -256,18 +256,18 @@ func (o *recordOptions) save(sessions *store.Store, unfinished int64, messages i
 			failed++
 		}
 	}
-	fmt.Fprintf(messages, "trafficmcp: %s, %d failed, saved to %s\n", countRequests(len(recorded)), failed, o.har)
+	fmt.Fprintf(messages, "sentreq: %s, %d failed, saved to %s\n", countRequests(len(recorded)), failed, o.har)
 	if dropped := sessions.LastID() - uint64(len(recorded)); dropped > 0 {
-		fmt.Fprintf(messages, "trafficmcp: missing: the oldest %s. Raise -max-memory or -max-disk to keep more.\n", countRequests(int(dropped)))
+		fmt.Fprintf(messages, "sentreq: missing: the oldest %s. Raise -max-memory or -max-disk to keep more.\n", countRequests(int(dropped)))
 	}
 	if unfinished > 0 {
-		fmt.Fprintf(messages, "trafficmcp: missing: %s that did not end in time.\n", countRequests(int(unfinished)))
+		fmt.Fprintf(messages, "sentreq: missing: %s that did not end in time.\n", countRequests(int(unfinished)))
 	}
 	if o.unmaskAll {
-		fmt.Fprintln(messages, "trafficmcp: this file is not masked, and can hold passwords and tokens.")
+		fmt.Fprintln(messages, "sentreq: this file is not masked, and can hold passwords and tokens.")
 	}
 	if len(recorded) == 0 && !o.local {
-		fmt.Fprintln(messages, "trafficmcp: requests to localhost are recorded only with -local.")
+		fmt.Fprintln(messages, "sentreq: requests to localhost are recorded only with -local.")
 	}
 	return nil
 }

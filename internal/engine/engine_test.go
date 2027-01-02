@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/ca"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/ca"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // startProxy runs a real proxy on a free port. It returns the store that the

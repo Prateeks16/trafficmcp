@@ -1,12 +1,20 @@
 # Changelog
 
+## 0.2.0 - 2027-01-02
+
+### Changed
+
+- **trafficmcp is called sentreq now.** It shows the request that your program really sent. The command, the packages, the MCP server, the folder with the certificate, and variables such as `SENTREQ_UPSTREAM` have the new name.
+
+If you have used trafficmcp, clean up with it before you remove it: `trafficmcp mcp uninstall`, and `trafficmcp untrust` if you have run `trafficmcp trust`. Then install sentreq and set it up again. Exported HAR and rules files still work.
+
 ## 0.1.3 - 2027-01-02
 
 ### Added
 
 - **npx.** `npx trafficmcp` runs it without an installation, if you have Node.js. Agents that `npx trafficmcp mcp install` sets up start it through `npx` too.
 - **GitHub Action.** `uses: Prateeks16/trafficmcp@v0.1.3` records the requests of your tests, and lists the failed ones in the summary of the job.
-- **Website.** The guide is at https://prateeks16.github.io/trafficmcp/.
+- **Website.** The guide has a website now.
 
 ## 0.1.2 - 2027-01-02
 

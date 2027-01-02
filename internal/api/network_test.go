@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/network"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 func TestNetworkAPI(t *testing.T) {

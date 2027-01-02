@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/Prateeks16/trafficmcp/internal/archive"
-	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/har"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/saz"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/archive"
+	"github.com/Prateeks16/sentreq/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/har"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/saz"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // maxArchiveUpload is for a HAR or SAZ file.
@@ -54,7 +54,7 @@ func (a *archiveAPI) export(w http.ResponseWriter, r *http.Request, format archi
 		mask = nil
 	}
 	w.Header().Set("Content-Type", format.MediaType)
-	w.Header().Set("Content-Disposition", `attachment; filename="trafficmcp`+format.Extension+`"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="sentreq`+format.Extension+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	if _, err := format.Export(a.store.Since(0), w, f, mask); err != nil {
 		// End the stream as failed, so clients never save a partial file
@@ -65,7 +65,7 @@ func (a *archiveAPI) export(w http.ResponseWriter, r *http.Request, format archi
 
 func (a *archiveAPI) importFile(w http.ResponseWriter, r *http.Request, format archive.Format, read func(*http.Request, io.Reader, string) (har.ImportResult, error)) {
 	if !fromOwnPage(r) {
-		http.Error(w, "only the web UI of trafficmcp can do this in a browser", http.StatusForbidden)
+		http.Error(w, "only the web UI of sentreq can do this in a browser", http.StatusForbidden)
 		return
 	}
 	if r.ContentLength > maxArchiveUpload {

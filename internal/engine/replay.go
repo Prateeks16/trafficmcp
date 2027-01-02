@@ -15,11 +15,11 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
-	"github.com/Prateeks16/trafficmcp/internal/hosts"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/secrets"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/hosts"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/secrets"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // replay is a request that we send through our own proxy, like any program that

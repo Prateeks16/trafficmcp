@@ -18,11 +18,11 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Prateeks16/trafficmcp/internal/api"
-	"github.com/Prateeks16/trafficmcp/internal/mcp"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/api"
+	"github.com/Prateeks16/sentreq/internal/mcp"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // More attacks as in write_test.go, with servers that help the attacker without
@@ -91,7 +91,7 @@ func TestAgentCannotReachTheAPI(t *testing.T) {
 	}
 }
 
-// Another trafficmcp on this machine takes a request for one of the user too, and
+// Another sentreq on this machine takes a request for one of the user too, and
 // this one does not know its ports.
 func TestAgentCannotReachAnotherInstance(t *testing.T) {
 	l, other := newLab(t), newLab(t)
@@ -102,7 +102,7 @@ func TestAgentCannotReachAnotherInstance(t *testing.T) {
 	secret := other.capture("/x")
 	proxyURL, _ := other.client.Transport.(*http.Transport).Proxy(&http.Request{})
 	// Not even a rule of the user can take the mark away.
-	removes := rules.Rule{Actions: rules.Actions{RemoveRequestHeaders: []string{"Trafficmcp-Agent"}}}
+	removes := rules.Rule{Actions: rules.Actions{RemoveRequestHeaders: []string{"Sentreq-Agent"}}}
 	if _, err := l.rules.Add(removes, rules.Usual); err != nil {
 		t.Fatal(err)
 	}
@@ -126,11 +126,11 @@ func TestAgentCannotReachAnotherInstance(t *testing.T) {
 		},
 		"read a session":  {"path": fmt.Sprintf("/api/requests/%d", secret)},
 		"use MCP":         {"method": "POST", "path": "/mcp", "body": "{}"},
-		"remove the mark": {"remove_headers": []string{"Trafficmcp-Agent"}},
-		"empty the mark":  {"headers": map[string]string{"trafficmcp-agent": ""}},
+		"remove the mark": {"remove_headers": []string{"Sentreq-Agent"}},
+		"empty the mark":  {"headers": map[string]string{"sentreq-agent": ""}},
 	} {
 		arguments["id"] = id
-		if answer := l.must("replay", arguments); !strings.Contains(answer, "status 403") || !strings.Contains(answer, "\nTrafficmcp-Agent: 1\n") {
+		if answer := l.must("replay", arguments); !strings.Contains(answer, "status 403") || !strings.Contains(answer, "\nSentreq-Agent: 1\n") {
 			t.Errorf("%s: %s", name, answer)
 		}
 	}
@@ -140,15 +140,15 @@ func TestAgentCannotReachAnotherInstance(t *testing.T) {
 	}
 
 	// The same with a rule, when the user or a replay asks for its host.
-	l.must("create_rule", map[string]any{"host": "app.test", "map_remote": server.URL, "remove_request_headers": []string{"Trafficmcp-Agent"}})
+	l.must("create_rule", map[string]any{"host": "app.test", "map_remote": server.URL, "remove_request_headers": []string{"Sentreq-Agent"}})
 	id = l.send("GET", "http://app.test/api/changes", nil, "")
-	if s, _ := l.store.Get(id); s.Status != 403 || s.RequestHeader.Get("Trafficmcp-Agent") != "1" {
+	if s, _ := l.store.Get(id); s.Status != 403 || s.RequestHeader.Get("Sentreq-Agent") != "1" {
 		t.Errorf("map_remote: status %d, headers %v", s.Status, s.RequestHeader)
 	}
 	newRule["id"] = id
 	l.must("replay", newRule)
 	if n := len(other.rules.List()); n != 0 || mcpCalls != 0 {
-		t.Errorf("the other trafficmcp has %d new rules and %d MCP calls", n, mcpCalls)
+		t.Errorf("the other sentreq has %d new rules and %d MCP calls", n, mcpCalls)
 	}
 	l.check()
 }

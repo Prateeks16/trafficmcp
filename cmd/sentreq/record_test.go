@@ -14,13 +14,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Prateeks16/trafficmcp/internal/har"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/har"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // The tests of "record" run this test program itself as the command. With this
 // variable set, TestMain calls recordedCommand instead of the tests.
-const recordedVariable = "TRAFFICMCP_TEST_RECORDED"
+const recordedVariable = "SENTREQ_TEST_RECORDED"
 
 // recordedCommand does what its arguments say, in order.
 func recordedCommand(args []string) {
@@ -113,7 +113,7 @@ func TestRecord(t *testing.T) {
 	if code != 3 {
 		t.Errorf("exit code = %d, want the 3 of the command", code)
 	}
-	if !strings.HasPrefix(messages, "trafficmcp: 2 requests, 1 failed, saved to ") || strings.Count(messages, "\n") != 1 {
+	if !strings.HasPrefix(messages, "sentreq: 2 requests, 1 failed, saved to ") || strings.Count(messages, "\n") != 1 {
 		t.Errorf("messages = %q", messages)
 	}
 	if len(sessions) != 2 {
@@ -179,7 +179,7 @@ func TestRecordProblems(t *testing.T) {
 		{"bad size", []string{"-max-memory", "lots", "--", os.Args[0], "arguments", marker}, exitOurs},
 		{"no folder for the HAR", []string{"-har", filepath.Join(folder, "none", "out.har"), "--", os.Args[0], "arguments", marker}, exitOurs},
 		{"the HAR is a folder", []string{"-har", folder, "--", os.Args[0], "arguments", marker}, exitOurs},
-		{"command not found", []string{"-har", har, "--", "trafficmcp-no-such-command"}, exitNotFound},
+		{"command not found", []string{"-har", har, "--", "sentreq-no-such-command"}, exitNotFound},
 		{"path not found", []string{"-har", har, "--", filepath.Join(folder, "none.exe")}, exitNotFound},
 		{"not a program", []string{"-har", har, "--", text}, exitNotRun},
 	}
@@ -208,7 +208,7 @@ func TestRecordKeepsWhatItCannotRename(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, err := options.run(t.Context(), io.Discard)
-	kept, _ := filepath.Glob(filepath.Join(filepath.Dir(file), ".trafficmcp-*.har"))
+	kept, _ := filepath.Glob(filepath.Join(filepath.Dir(file), ".sentreq-*.har"))
 	if code != exitOurs || err == nil || len(kept) != 1 || !strings.Contains(err.Error(), kept[0]) {
 		t.Fatalf("exit code %d, error %v, files %q", code, err, kept)
 	}
@@ -219,7 +219,7 @@ func TestRecordKeepsWhatItCannotRename(t *testing.T) {
 
 // The command gets our proxy, so the login of the upstream proxy is not for it.
 func TestRecordHidesUpstreamPassword(t *testing.T) {
-	for _, name := range []string{upstreamVariable, "TrafficMCP_Upstream"} { // the same one on Windows
+	for _, name := range []string{upstreamVariable, "SentReq_Upstream"} { // the same one on Windows
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, "http://ada:"+upstreamPassword+"@127.0.0.1:1")
 			if code, _, _ := runRecord(t, nil, "expect", name+"="); code != 0 {

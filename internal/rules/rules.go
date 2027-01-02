@@ -26,7 +26,7 @@ package rules
 import (
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/redact"
 )
 
 // Rule is one rule. In a file, it looks like this:

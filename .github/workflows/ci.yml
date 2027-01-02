@@ -60,8 +60,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: go build ./cmd/trafficmcp
-      - run: ./trafficmcp record -local -har node-test.har -- node --test cmd/trafficmcp/testdata/record.test.mjs
+      - run: go build ./cmd/sentreq
+      - run: ./sentreq record -local -har node-test.har -- node --test cmd/sentreq/testdata/record.test.mjs
       - name: Check that the request is in the HAR, without its token
         run: |
           jq -e '.log.entries | length == 1 and (.[0].request.url | endswith("/orders"))' node-test.har
@@ -91,7 +91,7 @@ jobs:
           package-manager-cache: false
       - uses: ./
         with:
-          run: node --test cmd/trafficmcp/testdata/record.test.mjs
+          run: node --test cmd/sentreq/testdata/record.test.mjs
           local: true
           har: action.har
       - name: Check that the request is in the HAR
@@ -123,7 +123,7 @@ jobs:
         # The trust test requires a Windows approval dialog.
         run: go test -v -count=1 -timeout=2m -run '^(TestSystemProxyRoundTrip|TestSystemWatchdogAfterKill)$' ./internal/osint
         env:
-          TRAFFICMCP_SYSTEM_TESTS: '1'
+          SENTREQ_SYSTEM_TESTS: '1'
 
   macos:
     if: github.event_name == 'workflow_dispatch' || github.event.repository.private == false
@@ -142,5 +142,5 @@ jobs:
         # Only the test binary needs sudo to change settings with networksetup.
         run: |
           go test -c -o "$RUNNER_TEMP/osint.test" ./internal/osint
-          sudo -n env TRAFFICMCP_SYSTEM_TESTS=1 "$RUNNER_TEMP/osint.test" \
+          sudo -n env SENTREQ_SYSTEM_TESTS=1 "$RUNNER_TEMP/osint.test" \
             -test.v -test.timeout=2m -test.run='^(TestSystemProxyRoundTrip|TestSystemWatchdogAfterKill)$'

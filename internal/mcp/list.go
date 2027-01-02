@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/filter"
 )
 
 const defaultListLimit = 50

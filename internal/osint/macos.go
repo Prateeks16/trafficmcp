@@ -140,7 +140,7 @@ func (p macProxy) Point(s Settings, address string) (Settings, error) {
 	out := maps.Clone(s)
 	for _, kind := range macKinds {
 		if s[kind+" Authenticated Proxy Enabled"] == "1" {
-			return nil, fmt.Errorf("the system uses the proxy %s with a password. trafficmcp cannot read the password, and so could not restore this proxy later", s[kind+" Server"])
+			return nil, fmt.Errorf("the system uses the proxy %s with a password. sentreq cannot read the password, and so could not restore this proxy later", s[kind+" Server"])
 		}
 		out[kind+" Enabled"], out[kind+" Server"], out[kind+" Port"] = "Yes", host, port
 	}

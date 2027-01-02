@@ -13,10 +13,10 @@ import (
 	"testing/iotest"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/breakpoints"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // pauseLab has a proxy with rules and an open list of breakpoints.
@@ -244,7 +244,7 @@ func TestPauseEnds(t *testing.T) {
 				t.Errorf("waited %v, duration %v, receive %v", s.Breakpoint.Waited, s.Duration, s.Receive)
 			}
 		})
-		t.Run(part+": trafficmcp ends", func(t *testing.T) {
+		t.Run(part+": sentreq ends", func(t *testing.T) {
 			l := newPauseLab(t, pauseRule(part))
 			done := l.start(t.Context(), "POST", server.URL, "hi")
 			w := l.next(part)

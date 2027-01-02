@@ -26,9 +26,9 @@ const (
 )
 
 var (
-	errNoPassword    = errors.New("this archive is protected with a password. To open it, set TRAFFICMCP_SAZ_PASSWORD and run trafficmcp saz import")
+	errNoPassword    = errors.New("this archive is protected with a password. To open it, set SENTREQ_SAZ_PASSWORD and run sentreq saz import")
 	errWrongPassword = errors.New("the password for this archive is wrong")
-	errOldEncryption = errors.New("this archive is protected with a password in the old way of ZIP files, which trafficmcp cannot read. Save it with AES, or without a password")
+	errOldEncryption = errors.New("this archive is protected with a password in the old way of ZIP files, which sentreq cannot read. Save it with AES, or without a password")
 	errChanged       = errors.New("an encrypted file is damaged")
 )
 

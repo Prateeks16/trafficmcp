@@ -41,7 +41,7 @@ export class Sidebar {
     });
   }
 
-  // reset starts again with these rows. run is the run of trafficmcp that they
+  // reset starts again with these rows. run is the run of sentreq that they
   // are from, and lastID the newest session they include.
   reset(rows, lastID, run) {
     const open = new Map([...(this.hosts?.values() ?? [])].map((host) => [host.name, host.open]));

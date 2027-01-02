@@ -15,19 +15,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 func TestCaptureSoak(t *testing.T) {
-	if os.Getenv("TRAFFICMCP_SOAK") != "1" {
-		t.Skip("set TRAFFICMCP_SOAK=1 to run the proxy soak test")
+	if os.Getenv("SENTREQ_SOAK") != "1" {
+		t.Skip("set SENTREQ_SOAK=1 to run the proxy soak test")
 	}
 	length := 5 * time.Minute
-	if value := os.Getenv("TRAFFICMCP_SOAK_DURATION"); value != "" {
+	if value := os.Getenv("SENTREQ_SOAK_DURATION"); value != "" {
 		var err error
 		length, err = time.ParseDuration(value)
 		if err != nil || length <= 0 {
-			t.Fatalf("invalid TRAFFICMCP_SOAK_DURATION %q", value)
+			t.Fatalf("invalid SENTREQ_SOAK_DURATION %q", value)
 		}
 	}
 	scratch := t.TempDir()

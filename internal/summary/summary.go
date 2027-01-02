@@ -38,7 +38,7 @@
 //	16 - POST api.example.com/v1/orders 0B 2ms - rule waiting=request
 //
 // "slowed" means that the exchange went over the simulated slow network of
-// trafficmcp, so DURATION says little about the server:
+// sentreq, so DURATION says little about the server:
 //
 //	17 200 GET api.example.com/v1/users 1.2KB 2.1s json slowed
 //
@@ -55,7 +55,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // maxText is the longest URL or error text in a line, in characters. Some URLs

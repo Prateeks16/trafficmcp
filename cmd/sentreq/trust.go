@@ -10,8 +10,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/ca"
-	"github.com/Prateeks16/trafficmcp/internal/osint"
+	"github.com/Prateeks16/sentreq/internal/ca"
+	"github.com/Prateeks16/sentreq/internal/osint"
 )
 
 func openCA() (*ca.CA, error) {
@@ -143,9 +143,9 @@ func (t *truster) announce(action string) {
 	thumbprint := osint.Thumbprint(t.ca.GetRootCA())
 	switch t.system {
 	case "windows":
-		fmt.Fprintf(t.out, "Windows now asks whether to %s the certificate \"trafficmcp CA\". Its thumbprint (sha1) is\n%s.\nAnswer Yes if the dialog shows the same one.\n", action, thumbprint)
+		fmt.Fprintf(t.out, "Windows now asks whether to %s the certificate \"sentreq CA\". Its thumbprint (sha1) is\n%s.\nAnswer Yes if the dialog shows the same one.\n", action, thumbprint)
 	case "darwin":
-		fmt.Fprintf(t.out, "macOS may now ask for your password, to %s the certificate \"trafficmcp CA\".\n", action)
+		fmt.Fprintf(t.out, "macOS may now ask for your password, to %s the certificate \"sentreq CA\".\n", action)
 	}
 }
 
@@ -171,7 +171,7 @@ func trustNotes(system, certPath string) string {
 Settings > Privacy & Security > Certificates > View Certificates > Authorities > Import,
 choose %s, and tick "Trust this CA to identify websites".
 
-Keep the file trafficmcp-ca.key next to it private. Whoever has it can read and change your HTTPS traffic.
-When you no longer need trafficmcp, run "trafficmcp untrust".
+Keep the file sentreq-ca.key next to it private. Whoever has it can read and change your HTTPS traffic.
+When you no longer need sentreq, run "sentreq untrust".
 `, certPath)
 }

@@ -77,15 +77,15 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/modelapi"
-	"github.com/Prateeks16/trafficmcp/internal/network"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
-	"github.com/Prateeks16/trafficmcp/web"
+	"github.com/Prateeks16/sentreq/internal/breakpoints"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/modelapi"
+	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
+	"github.com/Prateeks16/sentreq/internal/summary"
+	"github.com/Prateeks16/sentreq/web"
 )
 
 // Options configures a server. Store and MCP are required.
@@ -215,7 +215,7 @@ func protectBrowser(next http.Handler) http.Handler {
 // browsers send it, and it names the site that the script came from.
 //
 // The header loopback.AgentHeader gives away a request that an agent has sent
-// through this trafficmcp or another one. The tools for agents have limits, and a
+// through this sentreq or another one. The tools for agents have limits, and a
 // request to here would have the rights of the user.
 func requireLocal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,6 @@
 // Package kit holds what the reproducers of the benchmark tasks share: finding
 // the task folder, building and starting the app under test, and an HTTP
-// client that goes through trafficmcp when the runner asks for it.
+// client that goes through sentreq when the runner asks for it.
 //
 // A reproducer is the black box of a task, like a phone app or a browser: the
 // agent can run it and see what it prints, but its source stays out of the
@@ -28,7 +28,7 @@ import (
 
 // ProxyVar names the variable that sends the reproducer's traffic through a
 // proxy. It is not HTTP_PROXY, so that the agent's own programs (and the agent
-// itself) are not sent through trafficmcp by accident.
+// itself) are not sent through sentreq by accident.
 const ProxyVar = "REPRO_PROXY"
 
 // Dir is the task folder: the folder the reproducer sits in.
@@ -168,7 +168,7 @@ var mockAPI []byte
 // source is written outside the task folder: to the agent it is a third-party
 // service.
 func StartMockAPI(dir string) *Proc {
-	file := filepath.Join(os.TempDir(), "trafficmcp-bench-mock-api.mjs")
+	file := filepath.Join(os.TempDir(), "sentreq-bench-mock-api.mjs")
 	if err := os.WriteFile(file, mockAPI, 0o644); err != nil {
 		Fail("%v", err)
 	}

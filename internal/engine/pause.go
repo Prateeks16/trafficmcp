@@ -17,10 +17,10 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
-	"github.com/Prateeks16/trafficmcp/internal/body"
-	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/body"
+	"github.com/Prateeks16/sentreq/internal/breakpoints"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // This file stops exchanges at breakpoints, which are rules with a pause. The
@@ -66,7 +66,7 @@ func (c *capture) pauseRequest(f *proxy.Flow) {
 	}
 	if c.rules.Reserved(f.Request.URL) {
 		// Our own page would stop too, and with it the only way to go on.
-		r.use(rule, notPaused("this is a request to trafficmcp itself"))
+		r.use(rule, notPaused("this is a request to sentreq itself"))
 		return
 	}
 	if err := c.readRequestBody(f, r); err != nil {
@@ -129,7 +129,7 @@ func (c *capture) pause(f *proxy.Flow, r *ruled, rule *rules.Active, part string
 	c.hideRequest(f) // before anybody can see it
 	c.showProgress(f, r)
 	if r.paused.id == 0 {
-		return goOn // the store is closed, so trafficmcp ends
+		return goOn // the store is closed, so sentreq ends
 	}
 	started := time.Now()
 	now.Header = now.Header.Clone() // the page reads it while the proxy goes on
@@ -169,7 +169,7 @@ func (c *capture) waitFor(ctx context.Context, r *ruled, part string, stillPause
 		case <-ctx.Done():
 			return c.settle(r, part, decided, breakpoints.Drop, "client disconnected while the "+part+" waited at a breakpoint")
 		case <-c.breakpoints.Closed():
-			return c.settle(r, part, decided, breakpoints.Drop, "trafficmcp ended while the "+part+" waited at a breakpoint")
+			return c.settle(r, part, decided, breakpoints.Drop, "sentreq ended while the "+part+" waited at a breakpoint")
 		}
 	}
 }

@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/body"
-	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/secrets"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/body"
+	"github.com/Prateeks16/sentreq/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/secrets"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // Export writes a HAR with secrets masked.
@@ -29,7 +29,7 @@ func Export(sessions []store.Session, w io.Writer) error {
 // ExportFiltered writes one entry at a time. A nil redactor requests raw
 // values. Match the same URL and error the caller may see in the export.
 func ExportFiltered(sessions []store.Session, w io.Writer, f filter.Filter, mask *redact.Redactor) (int, error) {
-	const prefix = `{"log":{"version":"1.2","creator":{"name":"trafficmcp","version":"1"},"entries":[` + "\n"
+	const prefix = `{"log":{"version":"1.2","creator":{"name":"sentreq","version":"1"},"entries":[` + "\n"
 	if _, err := io.WriteString(w, prefix); err != nil {
 		return 0, err
 	}

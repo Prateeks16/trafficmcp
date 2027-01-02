@@ -75,7 +75,7 @@ func writeReport(dir string) error {
 	var b strings.Builder
 	b.WriteString("# Benchmark results\n\n")
 	fmt.Fprintf(&b, "%d runs. Each value is the median over the runs; solved counts runs that pass the app's full test suite and the reproducer.\n\n", len(results))
-	b.WriteString("| Task | Agent | Mode | Solved | Tokens | Tool calls | trafficmcp calls | Time |\n")
+	b.WriteString("| Task | Agent | Mode | Solved | Tokens | Tool calls | sentreq calls | Time |\n")
 	b.WriteString("|---|---|---|---|---:|---:|---:|---:|\n")
 	for _, k := range keys {
 		rs := groups[k]

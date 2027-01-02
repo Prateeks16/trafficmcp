@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/har"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/secrets"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/har"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/secrets"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 const (
@@ -43,7 +43,7 @@ const (
 // It returns how many there were.
 func ExportFiltered(sessions []store.Session, w io.Writer, f filter.Filter, mask *redact.Redactor) (int, error) {
 	archive := &archive{zip: zip.NewWriter(w), digits: max(2, len(strconv.Itoa(len(sessions))))}
-	archive.zip.SetComment("Session archive, written by trafficmcp")
+	archive.zip.SetComment("Session archive, written by sentreq")
 	archive.add("[Content_Types].xml", []byte(contentTypes))
 	archive.add("raw/", nil) // some readers look for the folder itself
 	archive.index.WriteString(indexStart)

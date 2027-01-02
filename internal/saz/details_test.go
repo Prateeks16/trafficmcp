@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/har"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/har"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // People open _index.htm in a browser, and all that is in it comes from captured
@@ -71,7 +71,7 @@ func TestNumbersHaveTheSameLength(t *testing.T) {
 func TestReadLimitsTheNotes(t *testing.T) {
 	const ours = `{"_paused":true,"waited_ms":1e300,"request_size":9223372036854775807,"response_size":9223372036854775807,"message_sizes":{"0":9223372036854775807}}`
 	s := readAll(t, pack(t, file{"raw/1_c.txt", simple}, file{"raw/1_s.txt", "HTTP/1.1 101 OK\n\n"},
-		file{"raw/1_m.xml", `<Session><SessionFlags><SessionFlag N="x-trafficmcp" V="` + strings.ReplaceAll(ours, `"`, "&quot;") + `"/></SessionFlags></Session>`},
+		file{"raw/1_m.xml", `<Session><SessionFlags><SessionFlag N="x-sentreq" V="` + strings.ReplaceAll(ours, `"`, "&quot;") + `"/></SessionFlags></Session>`},
 		file{"raw/1_w.txt", "Request-Length: 3\n\n\x81\x01a"}))[0]
 	const tooMuch = math.MaxInt64 / 4
 	if s.Breakpoint == nil || s.Breakpoint.Waited <= 0 || s.Breakpoint.Waited > 12*24*time.Hour {

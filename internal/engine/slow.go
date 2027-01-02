@@ -10,9 +10,9 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
-	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
-	"github.com/Prateeks16/trafficmcp/internal/network"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/breakpoints"
+	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // This file sends exchanges over the simulated network, see package network. It

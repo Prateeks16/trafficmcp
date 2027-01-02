@@ -13,10 +13,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
-	"github.com/Prateeks16/trafficmcp/internal/network"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/breakpoints"
+	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
 )
 
 // closing answers in the way that the path says, and closes the connection after it.

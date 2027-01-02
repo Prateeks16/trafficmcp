@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // A request of the user goes anywhere but to our own ports, and nobody takes it
@@ -41,7 +41,7 @@ func TestSendForUser(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s, _ := st.Get(id); own.connections.Load() != 0 || !strings.Contains(s.Error, "trafficmcp itself") {
+		if s, _ := st.Get(id); own.connections.Load() != 0 || !strings.Contains(s.Error, "sentreq itself") {
 			t.Errorf("our own port got %d connections, error %q", own.connections.Load(), s.Error)
 		}
 

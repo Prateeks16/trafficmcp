@@ -1,6 +1,6 @@
-// Package osint connects trafficmcp with the operating system: the list of
+// Package osint connects sentreq with the operating system: the list of
 // certificates that programs trust, the proxy settings of the system, and the
-// watchdog that puts those settings back if trafficmcp gets killed.
+// watchdog that puts those settings back if sentreq gets killed.
 //
 // The decisions are in files that run everywhere (proxy.go, watchdog.go), and
 // they reach the system through the two small interfaces below. So the tests
@@ -49,7 +49,7 @@ type Proxy interface {
 // it is enough that they are text.
 type Settings map[string]string
 
-// ManualError says that trafficmcp cannot do something on this system, but that
+// ManualError says that sentreq cannot do something on this system, but that
 // the user can, with the given steps.
 type ManualError struct {
 	Steps string

@@ -19,8 +19,8 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	"github.com/Prateeks16/trafficmcp/internal/hosts"
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/hosts"
+	"github.com/Prateeks16/sentreq/internal/loopback"
 )
 
 // dialTimeout covers everything that it takes to reach a server.
@@ -64,7 +64,7 @@ func ParseUpstream(text string) (*url.URL, error) {
 }
 
 // PointsTo reports whether proxy is the one that listens at address. With itself
-// as its upstream proxy, trafficmcp would call itself without end.
+// as its upstream proxy, sentreq would call itself without end.
 func PointsTo(proxy *url.URL, address net.Addr) bool {
 	own, ok := address.(*net.TCPAddr)
 	if !ok || portOf(proxy) != strconv.Itoa(own.Port) {
@@ -94,7 +94,7 @@ func (u *upstream) startRelay() error {
 	if err != nil {
 		return err
 	}
-	u.relay = &url.URL{Scheme: "http", User: url.UserPassword("trafficmcp", rand.Text()), Host: listener.Addr().String()}
+	u.relay = &url.URL{Scheme: "http", User: url.UserPassword("sentreq", rand.Text()), Host: listener.Addr().String()}
 	u.server = &http.Server{Handler: u, ReadHeaderTimeout: 5 * time.Second}
 	go u.server.Serve(listener)
 	return nil
@@ -229,7 +229,7 @@ func closeWrite(conn net.Conn) error {
 // ServeHTTP is the relay: go-mitmproxy asks it for a tunnel to a server.
 func (u *upstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodConnect || r.Header.Get("Proxy-Authorization") != basicLogin(u.relay.User) {
-		http.Error(w, "this port is for trafficmcp only", http.StatusForbidden)
+		http.Error(w, "this port is for sentreq only", http.StatusForbidden)
 		return
 	}
 	server, dialErr := u.dial(r.Context(), r.Host)

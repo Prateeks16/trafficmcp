@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/atomicfile"
+	"github.com/Prateeks16/sentreq/internal/atomicfile"
 )
 
 // Switch turns the system proxy on and back off. While it is on, the old
@@ -33,16 +33,16 @@ func StateFile(dir string) string {
 // state is the content of the state file.
 type state struct {
 	Address string              `json:"address"` // of our proxy
-	Owner   int                 `json:"owner"`   // the process ID of the trafficmcp that set it
+	Owner   int                 `json:"owner"`   // the process ID of the sentreq that set it
 	Saved   map[string]Settings `json:"saved"`   // the old settings of each connection
 }
 
 // Results of Restore, for messages to the user.
 const (
 	Restored      = "The system proxy settings are back to what they were."
-	LeftAlone     = "The system proxy settings have been changed since trafficmcp set them, so they stay as they are."
+	LeftAlone     = "The system proxy settings have been changed since sentreq set them, so they stay as they are."
 	NothingToDo   = "" // there is no state file
-	partlyChanged = "The system proxy settings are back to what they were, except for %s: changed since trafficmcp set them, so they stay as they are."
+	partlyChanged = "The system proxy settings are back to what they were, except for %s: changed since sentreq set them, so they stay as they are."
 )
 
 // AnyOwner makes Restore act for every owner.
@@ -56,7 +56,7 @@ func (p *Switch) On(address string, owner int) error {
 		return err
 	}
 	if old != nil {
-		return fmt.Errorf("another trafficmcp, at %s, is the system proxy already. Stop it, or run \"trafficmcp proxy off\"", old.Address)
+		return fmt.Errorf("another sentreq, at %s, is the system proxy already. Stop it, or run \"sentreq proxy off\"", old.Address)
 	}
 	saved, err := p.System.Read()
 	if err != nil {
@@ -107,7 +107,7 @@ func (p *Switch) apply(changed map[string]Settings, address string) error {
 // user has chosen something else in the meantime.
 //
 // With an owner other than AnyOwner, it acts only on a state file of that
-// process. A watchdog can be late, and the file then belongs to a trafficmcp
+// process. A watchdog can be late, and the file then belongs to a sentreq
 // that has just started.
 func (p *Switch) Restore(owner int) (string, error) {
 	old, err := p.load()
@@ -147,8 +147,8 @@ func (p *Switch) Restore(owner int) (string, error) {
 	}
 }
 
-// RestoreLeftover is Restore for a trafficmcp that starts. A state file can
-// have two reasons: the last trafficmcp was killed, or another one is running.
+// RestoreLeftover is Restore for a sentreq that starts. A state file can
+// have two reasons: the last sentreq was killed, or another one is running.
 // Only the first is a leftover, and then nothing answers at its address.
 func (p *Switch) RestoreLeftover() (string, error) {
 	old, err := p.load()

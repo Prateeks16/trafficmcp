@@ -23,9 +23,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/modelapi"
-	"github.com/Prateeks16/trafficmcp/internal/store"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
+	"github.com/Prateeks16/sentreq/internal/modelapi"
+	"github.com/Prateeks16/sentreq/internal/store"
+	"github.com/Prateeks16/sentreq/internal/summary"
 )
 
 // Filter is a parsed filter. The zero value matches everything.

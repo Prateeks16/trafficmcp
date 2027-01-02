@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/filter"
 )
 
 const (

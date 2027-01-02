@@ -43,7 +43,7 @@ export class Overview {
     };
     this.onOpenGroup = onOpenGroup;
     this.onPickHost = onPickHost;
-    this.windowMS = Number(localStorage.getItem('trafficmcp.window') ?? 300_000);
+    this.windowMS = Number(localStorage.getItem('sentreq.window') ?? 300_000);
     this.allGroups = false;
     this.allHosts = false;
     this.allModels = false;
@@ -57,7 +57,7 @@ export class Overview {
     for (const button of this.windowButtons) {
       button.addEventListener('click', () => {
         this.windowMS = Number(button.dataset.window);
-        localStorage.setItem('trafficmcp.window', String(this.windowMS));
+        localStorage.setItem('sentreq.window', String(this.windowMS));
         this.render();
       });
     }
@@ -84,7 +84,7 @@ export class Overview {
     this.planRender();
   }
 
-  // reset is for a restart of trafficmcp.
+  // reset is for a restart of sentreq.
   reset() {
     this.modelUsage.reset();
   }

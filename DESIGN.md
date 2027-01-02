@@ -1,5 +1,5 @@
 ---
-name: trafficmcp
+name: sentreq
 description: A flat graphite workbench; hosts on the left, requests above, one request beside its response below, rules in a view of their own; strong colour only for what went wrong.
 colors:
   frame: "#f3f3f4"
@@ -65,7 +65,7 @@ components:
     padding: "4px 11px"
 ---
 
-# Design System: trafficmcp
+# Design System: sentreq
 
 ## Overview
 

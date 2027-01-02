@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/body"
+	"github.com/Prateeks16/sentreq/internal/body"
 )
 
 // readMessage takes a request or a response apart. It is not as strict as package

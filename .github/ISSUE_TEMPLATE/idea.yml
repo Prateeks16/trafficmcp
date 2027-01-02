@@ -1,5 +1,5 @@
 name: An idea
-description: Something that trafficmcp should do
+description: Something that sentreq should do
 body:
   - type: textarea
     id: problem
@@ -11,4 +11,4 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: How could trafficmcp help?
+      label: How could sentreq help?

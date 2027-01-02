@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/atomicfile"
+	"github.com/Prateeks16/sentreq/internal/atomicfile"
 )
 
 // mcpName is the name of the entry in the settings of each agent.
-const mcpName = "trafficmcp"
+const mcpName = "sentreq"
 
 // errExists says that an agent has an entry already. It stays as it is, because
 // it can have flags that somebody chose, such as -unmask.
@@ -29,7 +29,7 @@ var errExists = errors.New("already there")
 // errMissing says that there is no entry to remove.
 var errMissing = errors.New("not there")
 
-// agentSetup adds trafficmcp to the settings of coding agents, and removes it.
+// agentSetup adds sentreq to the settings of coding agents, and removes it.
 type agentSetup struct {
 	command   []string // what the agents shall start, without "mcp"
 	home      string
@@ -54,13 +54,13 @@ var agentClients = []agentClient{
 	{"cursor", "Cursor", (*agentSetup).hasCursor, (*agentSetup).installCursor, (*agentSetup).uninstallCursor},
 }
 
-// mcpSetup is "trafficmcp mcp install" and "trafficmcp mcp uninstall".
+// mcpSetup is "sentreq mcp install" and "sentreq mcp uninstall".
 func mcpSetup(ctx context.Context, action string, args []string) error {
 	s := agentSetup{out: os.Stdout, lookPath: findProgram}
 	flags := flag.NewFlagSet("mcp "+action, flag.ExitOnError)
 	flags.BoolVar(&s.dryRun, "dry-run", false, "show what would change, and change nothing")
 	flags.Usage = func() {
-		fmt.Fprintf(flags.Output(), "Usage: trafficmcp mcp %s [-dry-run] [claude] [codex] [cursor]\nWithout a name, it is for all of these agents that are on this machine.\n", action)
+		fmt.Fprintf(flags.Output(), "Usage: sentreq mcp %s [-dry-run] [claude] [codex] [cursor]\nWithout a name, it is for all of these agents that are on this machine.\n", action)
 		flags.PrintDefaults()
 	}
 	flags.Parse(args)
@@ -130,7 +130,7 @@ func runAgent(ctx context.Context, dir, path string, args ...string) (string, er
 // program. Homebrew, for one, has a link there that stays the same, while the
 // real path has the version in it and is gone after an update.
 func stablePath(exe string, lookPath func(string) (string, error)) string {
-	linked, err := lookPath("trafficmcp")
+	linked, err := lookPath("sentreq")
 	if err != nil || !filepath.IsAbs(linked) {
 		return exe
 	}
@@ -156,7 +156,7 @@ func fromPackageCache(exe string) bool {
 // npxCommand lets npx find the program each time. On Windows, npx is a script,
 // which many agents can only start with cmd.exe.
 func npxCommand(goos string) []string {
-	command := []string{"npx", "-y", "trafficmcp"}
+	command := []string{"npx", "-y", "sentreq"}
 	if goos == "windows" {
 		command = append([]string{"cmd", "/c"}, command...)
 	}
@@ -185,9 +185,9 @@ func (s *agentSetup) setUp(action string, names []string) error {
 		err := change(s)
 		switch {
 		case errors.Is(err, errExists):
-			fmt.Fprintf(s.out, "%s: has trafficmcp already, so nothing changed. To set it up anew, run \"trafficmcp mcp uninstall %s\" first.\n", client.name, client.key)
+			fmt.Fprintf(s.out, "%s: has sentreq already, so nothing changed. To set it up anew, run \"sentreq mcp uninstall %s\" first.\n", client.name, client.key)
 		case errors.Is(err, errMissing):
-			fmt.Fprintf(s.out, "%s: has no trafficmcp, so nothing changed.\n", client.name)
+			fmt.Fprintf(s.out, "%s: has no sentreq, so nothing changed.\n", client.name)
 		case err != nil:
 			failed = append(failed, fmt.Errorf("%s: %w", client.name, err))
 		case !s.dryRun:
@@ -202,7 +202,7 @@ func (s *agentSetup) setUp(action string, names []string) error {
 		}
 	}
 	if added {
-		fmt.Fprint(s.out, "\nRestart agents that are running. They see the requests of programs that use the\nproxy. \"trafficmcp env -h\" shows how to do that for a terminal.\n")
+		fmt.Fprint(s.out, "\nRestart agents that are running. They see the requests of programs that use the\nproxy. \"sentreq env -h\" shows how to do that for a terminal.\n")
 	}
 	return errors.Join(failed...)
 }
@@ -250,7 +250,7 @@ func (s *agentSetup) call(program string, args ...string) (string, error) {
 	// These mean something to cmd.exe, some of them even in quotes. It would pass
 	// on another path, or run a part of it.
 	if isScript(path) && strings.ContainsAny(strings.Join(args, ""), "&|<>^%\"") {
-		return "", fmt.Errorf("Windows cannot pass the path %s on to it, because of a special character. Move trafficmcp to another folder, or add this entry by hand:\n%s", s.command[0], s.manualEntry())
+		return "", fmt.Errorf("Windows cannot pass the path %s on to it, because of a special character. Move sentreq to another folder, or add this entry by hand:\n%s", s.command[0], s.manualEntry())
 	}
 	if s.dryRun {
 		line := program

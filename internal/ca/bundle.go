@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/atomicfile"
+	"github.com/Prateeks16/sentreq/internal/atomicfile"
 )
 
-const bundleFile = "trafficmcp-bundle.pem"
+const bundleFile = "sentreq-bundle.pem"
 
 // bundleAge is when a bundle is made again, to follow the updates of the system.
 const bundleAge = 7 * 24 * time.Hour

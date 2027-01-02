@@ -1,4 +1,4 @@
-// Command bench runs the trafficmcp benchmark.
+// Command bench runs the sentreq benchmark.
 //
 //	go run ./cmd/bench list
 //	go run ./cmd/bench selftest              check every task without an agent
@@ -117,7 +117,7 @@ func benchRoot() (string, error) {
 	}
 	for {
 		data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
-		if err == nil && len(data) > 0 && string(data[:len("module trafficmcp/bench")]) == "module trafficmcp/bench" {
+		if err == nil && len(data) > 0 && string(data[:len("module sentreq/bench")]) == "module sentreq/bench" {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)
@@ -148,7 +148,7 @@ func selftest(root string, tasks []*task, args []string) error {
 	if err != nil {
 		return err
 	}
-	base, err := os.MkdirTemp("", "trafficmcp-bench-selftest-")
+	base, err := os.MkdirTemp("", "sentreq-bench-selftest-")
 	if err != nil {
 		return err
 	}

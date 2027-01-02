@@ -7,13 +7,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// NewForwarder returns a server that passes every call on to the trafficmcp
+// NewForwarder returns a server that passes every call on to the sentreq
 // that runs at endpoint, such as "http://127.0.0.1:8889/mcp". An agent that can
 // only start programs talks to this server over stdio, and so sees the same
 // traffic as everyone else who uses the running proxy.
 //
 // It copies the list of tools from the running server. So it needs no knowledge
-// of the tools, and fits even if the running trafficmcp is another version.
+// of the tools, and fits even if the running sentreq is another version.
 func NewForwarder(ctx context.Context, endpoint string) (*mcp.Server, error) {
 	session, err := connect(ctx, endpoint)
 	if err != nil {
@@ -23,7 +23,7 @@ func NewForwarder(ctx context.Context, endpoint string) (*mcp.Server, error) {
 
 	remote := session.InitializeResult()
 	if remote.ServerInfo == nil || remote.ServerInfo.Name != serverName {
-		return nil, fmt.Errorf("the MCP server at %s is not trafficmcp", endpoint)
+		return nil, fmt.Errorf("the MCP server at %s is not sentreq", endpoint)
 	}
 	list, err := session.ListTools(ctx, nil)
 	if err != nil {
@@ -48,7 +48,7 @@ func forward(ctx context.Context, endpoint string, params *mcp.CallToolParamsRaw
 	session, err := connect(ctx, endpoint)
 	if err != nil {
 		// As the result and not as an error, so that the agent gets to read it.
-		result := textResult(fmt.Sprintf("The trafficmcp proxy is not running any more. Start it again with \"trafficmcp start\". (%v)", err))
+		result := textResult(fmt.Sprintf("The sentreq proxy is not running any more. Start it again with \"sentreq start\". (%v)", err))
 		result.IsError = true
 		return result, nil
 	}

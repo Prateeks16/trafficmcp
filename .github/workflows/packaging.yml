@@ -8,7 +8,7 @@ on:
       - go.mod
       - packaging/homebrew/**
       - packaging/npm/**
-      - cmd/trafficmcp/mcpinstall.go
+      - cmd/sentreq/mcpinstall.go
       - .github/workflows/packaging.yml
       - .github/workflows/release.yml
   pull_request:
@@ -17,7 +17,7 @@ on:
       - go.mod
       - packaging/homebrew/**
       - packaging/npm/**
-      - cmd/trafficmcp/mcpinstall.go
+      - cmd/sentreq/mcpinstall.go
       - .github/workflows/packaging.yml
       - .github/workflows/release.yml
   workflow_dispatch:
@@ -65,42 +65,42 @@ jobs:
 
           for arch in amd64 arm64; do
             for os in linux darwin; do
-              archive=(dist/trafficmcp_*_"${os}_${arch}".tar.gz)
+              archive=(dist/sentreq_*_"${os}_${arch}".tar.gz)
               test "${#archive[@]}" -eq 1
               files=$(tar -tzf "${archive[0]}")
               check_notices "$files" ''
             done
-            archive=(dist/trafficmcp_*_windows_"$arch".zip)
+            archive=(dist/sentreq_*_windows_"$arch".zip)
             test "${#archive[@]}" -eq 1
             files=$(unzip -Z1 "${archive[0]}")
             check_notices "$files" ''
           done
 
           for arch in amd64 arm64; do
-            deb=(dist/trafficmcp_*_"$arch".deb)
+            deb=(dist/sentreq_*_"$arch".deb)
             test "${#deb[@]}" -eq 1
             test "$(dpkg-deb -f "${deb[0]}" Architecture)" = "$arch"
             files=$(dpkg-deb --fsys-tarfile "${deb[0]}" | tar -tf -)
-            check_notices "$files" './usr/share/doc/trafficmcp/'
+            check_notices "$files" './usr/share/doc/sentreq/'
           done
           for arch in x86_64 aarch64; do
-            rpm=(dist/trafficmcp-*.$arch.rpm)
+            rpm=(dist/sentreq-*.$arch.rpm)
             test "${#rpm[@]}" -eq 1
             test "$(rpm -qp --qf '%{ARCH}' "${rpm[0]}")" = "$arch"
             files=$(rpm -qpl "${rpm[0]}")
-            check_notices "$files" '/usr/share/doc/trafficmcp/'
+            check_notices "$files" '/usr/share/doc/sentreq/'
           done
       - name: Run the Linux binary and install the Debian package
         shell: bash
         run: |
-          archive=(dist/trafficmcp_*_linux_amd64.tar.gz)
-          deb=(dist/trafficmcp_*_amd64.deb)
-          tar -xzf "${archive[0]}" -C "$RUNNER_TEMP" trafficmcp
-          archive_version=$("$RUNNER_TEMP/trafficmcp" version)
+          archive=(dist/sentreq_*_linux_amd64.tar.gz)
+          deb=(dist/sentreq_*_amd64.deb)
+          tar -xzf "${archive[0]}" -C "$RUNNER_TEMP" sentreq
+          archive_version=$("$RUNNER_TEMP/sentreq" version)
           printf '%s\n' "$archive_version"
           grep -E '^go.* linux/amd64$' <<< "$archive_version"
           sudo dpkg -i "${deb[0]}"
-          test "$(trafficmcp version)" = "$archive_version"
+          test "$(sentreq version)" = "$archive_version"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: snapshot-packages
@@ -145,7 +145,7 @@ jobs:
       - name: Run it with npx
         run: |
           system=$(node -p 'process.platform + "-" + process.arch')
-          run() { npx --yes --package="file:$(echo ./prateeks16-trafficmcp-"$system"-*.tgz)" --package="file:$(echo ./trafficmcp-[0-9]*.tgz)" -- trafficmcp "$@"; }
+          run() { npx --yes --package="file:$(echo ./prateeks16-sentreq-"$system"-*.tgz)" --package="file:$(echo ./sentreq-[0-9]*.tgz)" -- sentreq "$@"; }
           run version
           # An agent has to get the npx command, and not a path in the cache.
           mkdir -p "$HOME/.cursor"
@@ -157,10 +157,10 @@ jobs:
       - name: Stop it with a signal for the launcher only
         if: runner.os != 'Windows'
         run: |
-          npm install --prefix installed ./prateeks16-trafficmcp-"$(node -p 'process.platform + "-" + process.arch')"-*.tgz ./trafficmcp-[0-9]*.tgz
+          npm install --prefix installed ./prateeks16-sentreq-"$(node -p 'process.platform + "-" + process.arch')"-*.tgz ./sentreq-[0-9]*.tgz
           cat > stop.mjs <<'EOF'
           import { spawn } from 'node:child_process';
-          const launcher = spawn('installed/node_modules/.bin/trafficmcp', ['start'], { stdio: ['ignore', 'pipe', 'pipe'] });
+          const launcher = spawn('installed/node_modules/.bin/sentreq', ['start'], { stdio: ['ignore', 'pipe', 'pipe'] });
           const late = setTimeout(() => { console.error('It did not stop.'); process.exit(1); }, 20000);
           launcher.stdout.pipe(process.stdout);
           launcher.stderr.pipe(process.stderr);
@@ -195,37 +195,37 @@ jobs:
       - name: Install and test the source formula
         shell: bash
         run: |
-          tap=trafficmcp-ci/local
-          formula=$tap/trafficmcp
+          tap=sentreq-ci/local
+          formula=$tap/sentreq
           tag=v0.0.1
           commit=$(git rev-parse HEAD)
-          source=$RUNNER_TEMP/trafficmcp.git
+          source=$RUNNER_TEMP/sentreq.git
           # Use the checked-out commit without fetching the private repository.
           git clone --quiet --bare . "$source"
           git -C "$source" tag -f "$tag" "$commit"
           brew tap-new --no-git "$tap"
-          sh packaging/homebrew/render-formula.sh "$tag" "$commit" "$RUNNER_TEMP/trafficmcp.rb"
+          sh packaging/homebrew/render-formula.sh "$tag" "$commit" "$RUNNER_TEMP/sentreq.rb"
           # Homebrew needs an explicit Git strategy for file:// URLs.
-          sed -e "s|https://github.com/Prateeks16/trafficmcp\.git|file://$source|" \
+          sed -e "s|https://github.com/Prateeks16/sentreq\.git|file://$source|" \
             -e '/^      revision:/s/$/,/' -e '/^      revision:/a\
                 using:    :git' \
-            "$RUNNER_TEMP/trafficmcp.rb" > "$(brew --repository "$tap")/Formula/trafficmcp.rb"
+            "$RUNNER_TEMP/sentreq.rb" > "$(brew --repository "$tap")/Formula/sentreq.rb"
 
           brew install --build-from-source "$formula"
           brew test "$formula"
           brew audit "$formula"
           prefix=$(brew --prefix "$formula")
-          cmp LICENSE "$prefix/share/doc/trafficmcp/LICENSE"
-          cmp THIRD_PARTY_NOTICES.txt "$prefix/share/doc/trafficmcp/THIRD_PARTY_NOTICES.txt"
+          cmp LICENSE "$prefix/share/doc/sentreq/LICENSE"
+          cmp THIRD_PARTY_NOTICES.txt "$prefix/share/doc/sentreq/THIRD_PARTY_NOTICES.txt"
           commit_date=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ "$commit")
-          installed_version=$(trafficmcp version)
+          installed_version=$(sentreq version)
           printf '%s\n' "$installed_version"
-          grep -Fxq "trafficmcp ${tag#v} (commit $commit, built $commit_date)" <<< "$installed_version"
+          grep -Fxq "sentreq ${tag#v} (commit $commit, built $commit_date)" <<< "$installed_version"
       - name: Verify the local signature and quarantine attribute
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          binary="$(brew --prefix trafficmcp-ci/local/trafficmcp)/bin/trafficmcp"
+          binary="$(brew --prefix sentreq-ci/local/sentreq)/bin/sentreq"
           attributes=$(xattr "$binary")
           if grep -Fxq com.apple.quarantine <<< "$attributes"; then
             echo 'The installed binary is quarantined.' >&2

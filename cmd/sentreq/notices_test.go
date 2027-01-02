@@ -27,7 +27,7 @@ func TestReleaseNotices(t *testing.T) {
 	for _, system := range []string{"windows", "darwin", "linux"} {
 		for _, arch := range []string{"amd64", "arm64"} {
 			cmd := exec.CommandContext(t.Context(), "go", "list", "-buildvcs=false", "-deps",
-				"-f", "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}", "./cmd/trafficmcp")
+				"-f", "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}", "./cmd/sentreq")
 			cmd.Dir = "../.."
 			cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+system, "GOARCH="+arch)
 			// Go reports downloads on stderr, so keep that apart from the list.

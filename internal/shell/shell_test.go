@@ -13,29 +13,29 @@ var vars = []Var{
 
 func TestSet(t *testing.T) {
 	tests := map[string]string{
-		"bash": `# To use this: eval "$(trafficmcp env)"
+		"bash": `# To use this: eval "$(sentreq env)"
 export HTTP_PROXY=http://127.0.0.1:8888
 export CA='C:\Users\Ann O'\''Neil\ca.pem'
 `,
-		"zsh": `# To use this: eval "$(trafficmcp env)"
+		"zsh": `# To use this: eval "$(sentreq env)"
 export HTTP_PROXY=http://127.0.0.1:8888
 export CA='C:\Users\Ann O'\''Neil\ca.pem'
 `,
-		"fish": `# To use this: trafficmcp env | source
+		"fish": `# To use this: sentreq env | source
 set -gx HTTP_PROXY 'http://127.0.0.1:8888'
 set -gx CA 'C:\\Users\\Ann O\'Neil\\ca.pem'
 `,
-		"powershell": `# To use this: trafficmcp env | Invoke-Expression
+		"powershell": `# To use this: sentreq env | Invoke-Expression
 $env:HTTP_PROXY = 'http://127.0.0.1:8888'
 $env:CA = 'C:\Users\Ann O''Neil\ca.pem'
 `,
-		"cmd": `rem To use this: run trafficmcp env, then copy its lines and paste them
+		"cmd": `rem To use this: run sentreq env, then copy its lines and paste them
 set "HTTP_PROXY=http://127.0.0.1:8888"
 set "CA=C:\Users\Ann O'Neil\ca.pem"
 `,
 	}
 	for name, want := range tests {
-		if got, err := Set(name, "trafficmcp env", vars); got != want || err != nil {
+		if got, err := Set(name, "sentreq env", vars); got != want || err != nil {
 			t.Errorf("%s: got %v\n%s\nwant\n%s", name, err, got, want)
 		}
 	}
@@ -52,7 +52,7 @@ func TestUnset(t *testing.T) {
 		"cmd":        "set \"HTTP_PROXY=\"\nset \"CA=\"\n",
 	}
 	for name, want := range tests {
-		got, err := Unset(name, "trafficmcp env -unset", vars)
+		got, err := Unset(name, "sentreq env -unset", vars)
 		if _, lines, _ := strings.Cut(got, "\n"); lines != want || err != nil {
 			t.Errorf("%s: got %v\n%s\nwant\n%s", name, err, lines, want)
 		}
@@ -60,7 +60,7 @@ func TestUnset(t *testing.T) {
 }
 
 func TestUnknownShell(t *testing.T) {
-	if _, err := Set("tcsh", "trafficmcp env", vars); err == nil || !strings.Contains(err.Error(), Names) {
+	if _, err := Set("tcsh", "sentreq env", vars); err == nil || !strings.Contains(err.Error(), Names) {
 		t.Errorf("Set = %v, want an error that lists the shells", err)
 	}
 }
@@ -91,7 +91,7 @@ func TestRealShells(t *testing.T) {
 			if _, err := exec.LookPath(tt.program[0]); err != nil {
 				t.Skip("not installed")
 			}
-			script, err := Set(tt.shell, "trafficmcp env", []Var{{"TEST_VALUE", value}})
+			script, err := Set(tt.shell, "sentreq env", []Var{{"TEST_VALUE", value}})
 			if err != nil {
 				t.Fatal(err)
 			}

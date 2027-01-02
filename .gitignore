@@ -1,5 +1,5 @@
-# Build results. The leading slash keeps cmd/trafficmcp/ tracked.
-/trafficmcp
+# Build results. The leading slash keeps cmd/sentreq/ tracked.
+/sentreq
 *.exe
 /dist/
 

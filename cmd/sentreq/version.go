@@ -13,7 +13,7 @@ var version, commit, date string
 
 func printVersion() {
 	info, _ := debug.ReadBuildInfo()
-	fmt.Printf("trafficmcp %s\n%s %s/%s\n", versionText(info), runtime.Version(), runtime.GOOS, runtime.GOARCH)
+	fmt.Printf("sentreq %s\n%s %s/%s\n", versionText(info), runtime.Version(), runtime.GOOS, runtime.GOARCH)
 }
 
 // versionNumber is like 0.1.0, or dev. Without the value of a release, it uses

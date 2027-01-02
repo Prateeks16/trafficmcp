@@ -15,7 +15,7 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/loopback"
 )
 
 // guard keeps requests that an agent causes away from our own ports. The API
@@ -30,7 +30,7 @@ import (
 // guard does not depend on that: it looks at the address that the system is
 // about to connect to.
 //
-// It knows only the ports of this process. Another trafficmcp can run on this
+// It knows only the ports of this process. Another sentreq can run on this
 // machine, and that one refuses requests with loopback.AgentHeader.
 type guard struct {
 	upstream *upstream
@@ -60,7 +60,7 @@ func (g *guard) isOurs(address netip.AddrPort) bool {
 }
 
 func refusedByGuard(address string) error {
-	return fmt.Errorf("not sent: %s is trafficmcp itself", address)
+	return fmt.Errorf("not sent: %s is sentreq itself", address)
 }
 
 // dial connects to a server for a guarded request. The system calls control with each

@@ -7,13 +7,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Prateeks16/trafficmcp/internal/archive"
-	"github.com/Prateeks16/trafficmcp/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/archive"
+	"github.com/Prateeks16/sentreq/internal/filter"
 )
 
 type harArgs struct {
 	Filter string `json:"filter,omitempty" jsonschema:"which requests to include"`
-	Path   string `json:"path,omitempty" jsonschema:"new file path on the machine running trafficmcp; one that ends in .saz gets the format of Fiddler instead of HAR"`
+	Path   string `json:"path,omitempty" jsonschema:"new file path on the machine running sentreq; one that ends in .saz gets the format of Fiddler instead of HAR"`
 }
 
 func (t *tools) exportHAR(_ context.Context, args harArgs) (string, error) {
@@ -35,7 +35,7 @@ func (t *tools) exportHAR(_ context.Context, args harArgs) (string, error) {
 
 func openHAR(path string) (*os.File, error) {
 	if path == "" {
-		return os.CreateTemp("", "trafficmcp-*.har")
+		return os.CreateTemp("", "sentreq-*.har")
 	}
 	path, err := filepath.Abs(path)
 	if err != nil {

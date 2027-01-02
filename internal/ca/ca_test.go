@@ -63,7 +63,7 @@ func TestRoot(t *testing.T) {
 	root := open(t, t.TempDir()).GetRootCA()
 	now := time.Now()
 
-	if root.Subject.CommonName != "trafficmcp CA" || root.Subject.Organization[0] != "trafficmcp" {
+	if root.Subject.CommonName != "sentreq CA" || root.Subject.Organization[0] != "sentreq" {
 		t.Errorf("subject = %s", root.Subject)
 	}
 	// Nothing personal may be in there, so the whole text has to fit this pattern.
@@ -195,7 +195,7 @@ func TestOpenAgainLoadsSameRoot(t *testing.T) {
 	}
 }
 
-// Two trafficmcp that start together, before there is a CA, must share one.
+// Two sentreq that start together, before there is a CA, must share one.
 func TestOpenAtTheSameTime(t *testing.T) {
 	for range 20 {
 		dir := t.TempDir()

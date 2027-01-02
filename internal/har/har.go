@@ -4,7 +4,7 @@ package har
 import (
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 type Log struct {

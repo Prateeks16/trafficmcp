@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/compare"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/compare"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // An agent pays for each line, so it gets fewer than the web UI. What is left out can

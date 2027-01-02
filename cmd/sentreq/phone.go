@@ -11,10 +11,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/android"
-	"github.com/Prateeks16/trafficmcp/internal/ca"
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/osint"
+	"github.com/Prateeks16/sentreq/internal/android"
+	"github.com/Prateeks16/sentreq/internal/ca"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/osint"
 )
 
 type phoneOptions struct {
@@ -119,7 +119,7 @@ func servePhone(ctx context.Context, s settings, phone phoneOptions, adb android
 		if configured && phone.keep && (err == nil || errors.Is(err, context.Canceled)) {
 			keepErr := device.Keep(owner)
 			if keepErr == nil {
-				fmt.Fprintf(out, "Android proxy left on. To undo it, run trafficmcp phone off -serial %s.\n", serial)
+				fmt.Fprintf(out, "Android proxy left on. To undo it, run sentreq phone off -serial %s.\n", serial)
 				return
 			}
 			err = errors.Join(err, keepErr)

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/breakpoints"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // startImpatient runs a server that soon closes a connection without requests.
@@ -95,7 +95,7 @@ func TestEditToOurOwnPort(t *testing.T) {
 	w.Message.URL = newRequest(t, "GET", own.URL, "").URL
 	l.decide(w, breakpoints.Decision{Action: breakpoints.Edit, Message: w.Message})
 	<-done
-	if s := l.finished(w.ID); own.connections.Load() != 0 || !strings.Contains(s.Error, "trafficmcp itself") {
+	if s := l.finished(w.ID); own.connections.Load() != 0 || !strings.Contains(s.Error, "sentreq itself") {
 		t.Errorf("%d connections to our own port, error %q", own.connections.Load(), s.Error)
 	}
 }

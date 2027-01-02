@@ -20,9 +20,9 @@ import (
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 	"github.com/sirupsen/logrus"
 
-	"github.com/Prateeks16/trafficmcp/internal/hosts"
-	"github.com/Prateeks16/trafficmcp/internal/network"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/hosts"
+	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // webSockets handles WebSocket connections instead of go-mitmproxy. That one

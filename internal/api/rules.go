@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // rulesAPI serves the rules, for the web UI and for scripts. Whoever can use it
@@ -47,7 +47,7 @@ func (a *rulesAPI) register(mux *http.ServeMux) {
 func requireOwnPage(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !fromOwnPage(r) {
-			http.Error(w, "only the web UI of trafficmcp can do this in a browser", http.StatusForbidden)
+			http.Error(w, "only the web UI of sentreq can do this in a browser", http.StatusForbidden)
 			return
 		}
 		kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -203,7 +203,7 @@ func (a *rulesAPI) importFile(w http.ResponseWriter, r *http.Request) {
 
 func (a *rulesAPI) export(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Content-Disposition", `attachment; filename="trafficmcp-rules.json"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="sentreq-rules.json"`)
 	w.Header().Set("Cache-Control", "no-store")
 	rules.Export(a.set.List(), w)
 }

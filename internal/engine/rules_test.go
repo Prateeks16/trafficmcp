@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // startWithRules runs a proxy with these rules, from top to bottom.
@@ -104,7 +104,7 @@ func TestAnswersWithoutServer(t *testing.T) {
 	}{
 		{"mock", mockAction, 418, `{"ok":true}`},
 		{"file", rules.Actions{MapLocal: &rules.MapLocal{File: file}}, 200, "[1,2]"},
-		{"block", rules.Actions{Block: true}, 403, "Blocked by a rule of trafficmcp.\n"},
+		{"block", rules.Actions{Block: true}, 403, "Blocked by a rule of sentreq.\n"},
 	}
 	plain := startServer(t, false, false, echo)
 	secure := startServer(t, true, true, echo)
@@ -509,7 +509,7 @@ func TestUntrustedClientWithRule(t *testing.T) {
 			t.Fatalf("%d sessions", st.LastID())
 		}
 	}
-	if s := last(t, st); !strings.Contains(s.Error, "may not trust the trafficmcp CA") {
+	if s := last(t, st); !strings.Contains(s.Error, "may not trust the sentreq CA") {
 		t.Errorf("error = %q", s.Error)
 	}
 }

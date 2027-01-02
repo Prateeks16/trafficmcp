@@ -8,10 +8,10 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Prateeks16/trafficmcp/internal/api"
-	"github.com/Prateeks16/trafficmcp/internal/mcp"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/api"
+	"github.com/Prateeks16/sentreq/internal/mcp"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // This file tests the servers as a client sees them, over real connections. So
@@ -153,7 +153,7 @@ func TestForwarderRefusesOtherServers(t *testing.T) {
 	other := sdk.NewServer(&sdk.Implementation{Name: "other"}, nil)
 	web := httptest.NewServer(mcp.NewHTTPHandler(other))
 	defer web.Close()
-	if _, err := mcp.NewForwarder(t.Context(), web.URL); err == nil || !strings.Contains(err.Error(), "is not trafficmcp") {
+	if _, err := mcp.NewForwarder(t.Context(), web.URL); err == nil || !strings.Contains(err.Error(), "is not sentreq") {
 		t.Errorf("error = %v", err)
 	}
 }

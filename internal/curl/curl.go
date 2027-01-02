@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/shell"
+	"github.com/Prateeks16/sentreq/internal/shell"
 )
 
 // Request is a request without its body. The caller adds the body, because

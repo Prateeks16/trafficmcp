@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/hosts"
-	"github.com/Prateeks16/trafficmcp/internal/process"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/hosts"
+	"github.com/Prateeks16/sentreq/internal/process"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 func TestPassthroughPatterns(t *testing.T) {
@@ -91,7 +91,7 @@ func TestTLSRejectionPreservesDecryption(t *testing.T) {
 				t.Fatal(err)
 			}
 			failure, ok := st.Get(cursor + 1)
-			if !ok || failure.Method != "CONNECT" || !strings.Contains(failure.Error, "may not trust the trafficmcp CA") {
+			if !ok || failure.Method != "CONNECT" || !strings.Contains(failure.Error, "may not trust the sentreq CA") {
 				t.Fatalf("no useful failed CONNECT: %+v", failure)
 			}
 			if status, reply := post(t, trusted, address, "after"); status != 201 || reply != "after" {

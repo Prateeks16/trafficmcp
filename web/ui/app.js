@@ -220,7 +220,7 @@ function showPausedNotice() {
   const text = count === 1 ? '1 exchange waits at a breakpoint' : `${count} exchanges wait at a breakpoint`;
   if (byID('paused-count').textContent !== text) byID('paused-count').textContent = text;
   byID('paused-notice').hidden = count === 0;
-  document.title = count > 0 ? `(${count}) trafficmcp` : 'trafficmcp';
+  document.title = count > 0 ? `(${count}) sentreq` : 'sentreq';
   showNoticeBar();
 }
 
@@ -340,7 +340,7 @@ document.querySelector('.content').addEventListener('pointerdown', () => {
 });
 
 function wantsSidebar() {
-  return localStorage.getItem('trafficmcp.sidebar') !== 'closed';
+  return localStorage.getItem('sentreq.sidebar') !== 'closed';
 }
 
 function showSidebar(open) {
@@ -350,7 +350,7 @@ function showSidebar(open) {
 
 function toggleSidebar() {
   const open = byID('sidebar').hidden;
-  if (!narrow.matches) localStorage.setItem('trafficmcp.sidebar', open ? 'open' : 'closed');
+  if (!narrow.matches) localStorage.setItem('sentreq.sidebar', open ? 'open' : 'closed');
   showSidebar(open);
 }
 
@@ -412,7 +412,7 @@ function showView(view) {
   byID('log').hidden = view !== 'log';
   byID('rules').hidden = view !== 'rules';
   byID('span').hidden = view !== 'log';
-  localStorage.setItem('trafficmcp.view', view);
+  localStorage.setItem('sentreq.view', view);
   if (view === 'overview') {
     overview.start();
   } else {
@@ -513,7 +513,7 @@ function refresh() {
   reload();
 }
 
-// startOver is for a restart of trafficmcp: its memory is empty, and its IDs
+// startOver is for a restart of sentreq: its memory is empty, and its IDs
 // start at 1 again.
 function startOver() {
   stream.close();
@@ -545,10 +545,10 @@ function showCount() {
   byID('empty').hidden = shown > 0;
   byID('empty-text').textContent = total > 0
     ? `No request ${scope ? `of ${scopeText(scope)} ` : ''}matches this filter. Press Esc to show all requests.`
-    : 'Nothing captured yet. To try it with a made-up shop, run "trafficmcp example' +
+    : 'Nothing captured yet. To try it with a made-up shop, run "sentreq example' +
       (location.host === '127.0.0.1:8889' || location.host === 'localhost:8889' ? '' : ` -api ${location.host}`) + '" in a terminal. ' +
       'Or send the traffic of a program through the proxy. ' +
-      'Its address is in the terminal where trafficmcp runs; by default it is 127.0.0.1:8888, as in:';
+      'Its address is in the terminal where sentreq runs; by default it is 127.0.0.1:8888, as in:';
   byID('empty-example').hidden = total > 0;
 }
 
@@ -632,5 +632,5 @@ document.addEventListener('keydown', (event) => {
 });
 
 showSidebar(!narrow.matches && wantsSidebar());
-showView(Object.values(views).find((view) => view === localStorage.getItem('trafficmcp.view')) ?? 'overview');
+showView(Object.values(views).find((view) => view === localStorage.getItem('sentreq.view')) ?? 'overview');
 reload();

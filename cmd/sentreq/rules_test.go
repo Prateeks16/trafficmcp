@@ -12,7 +12,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Prateeks16/trafficmcp/internal/mcp"
+	"github.com/Prateeks16/sentreq/internal/mcp"
 )
 
 func writeRules(t *testing.T, text string) string {
@@ -92,7 +92,7 @@ func TestAllowChangesFlag(t *testing.T) {
 	}
 }
 
-// connectAgent joins like an agent that runs "trafficmcp mcp".
+// connectAgent joins like an agent that runs "sentreq mcp".
 func connectAgent(t *testing.T, address string) *sdk.ClientSession {
 	t.Helper()
 	forwarder, err := mcp.NewForwarder(t.Context(), address+"/mcp")

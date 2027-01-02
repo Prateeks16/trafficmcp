@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 )
 
-// Nothing that a program or a server sends may stop trafficmcp. Run it longer with
+// Nothing that a program or a server sends may stop sentreq. Run it longer with
 //
 //	go test -fuzz FuzzRead -fuzztime 1m ./internal/modelapi
 func FuzzRead(f *testing.F) {

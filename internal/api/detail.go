@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/body"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/body"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // maxText is how much of a body GET /api/sessions/{id} returns, in bytes. A

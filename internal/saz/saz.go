@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/har"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/har"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // metadata is a file raw/01_m.xml.
@@ -62,7 +62,7 @@ const (
 	flagProcess = "x-processinfo" // name:pid
 	flagServer  = "x-hostip"
 	flagComment = "ui-comments"
-	flagOurs    = "x-trafficmcp" // notes as JSON
+	flagOurs    = "x-sentreq" // notes as JSON
 )
 
 // notes are what we know and Fiddler has no place for.

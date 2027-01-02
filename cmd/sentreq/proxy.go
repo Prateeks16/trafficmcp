@@ -10,13 +10,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Prateeks16/trafficmcp/internal/android"
-	"github.com/Prateeks16/trafficmcp/internal/ca"
-	"github.com/Prateeks16/trafficmcp/internal/osint"
+	"github.com/Prateeks16/sentreq/internal/android"
+	"github.com/Prateeks16/sentreq/internal/ca"
+	"github.com/Prateeks16/sentreq/internal/osint"
 )
 
 // newSwitch returns the switch for the proxy settings of this system. The error
-// is an *osint.ManualError if trafficmcp cannot change them.
+// is an *osint.ManualError if sentreq cannot change them.
 func newSwitch() (*osint.Switch, error) {
 	system, err := osint.SystemProxy()
 	if err != nil {
@@ -29,13 +29,13 @@ func newSwitch() (*osint.Switch, error) {
 	return &osint.Switch{System: system, File: osint.StateFile(dir)}, nil
 }
 
-// restoreLeftover cleans up after a trafficmcp that was killed together with its
+// restoreLeftover cleans up after a sentreq that was killed together with its
 // watchdog, for example by a power cut. A problem with that is no reason not to
 // start, so it only prints it.
 func restoreLeftover(messages io.Writer) {
 	proxySwitch, err := newSwitch()
 	if err != nil {
-		return // then no earlier trafficmcp could change anything either
+		return // then no earlier sentreq could change anything either
 	}
 	report(messages, proxySwitch.RestoreLeftover)
 }
@@ -56,7 +56,7 @@ func turnOn(proxySwitch *osint.Switch, address string, startWatchdog func(stateF
 	// The watchdog comes first, so that there is no moment without one.
 	watchdog, err := startWatchdog(proxySwitch.File)
 	if err != nil {
-		return nil, fmt.Errorf("start the watchdog, which restores the system proxy if trafficmcp gets killed: %w", err)
+		return nil, fmt.Errorf("start the watchdog, which restores the system proxy if sentreq gets killed: %w", err)
 	}
 	owner := os.Getpid()
 	if err := proxySwitch.On(address, owner); err != nil {
@@ -78,7 +78,7 @@ func (a *app) useSystemProxy(wanted bool, messages io.Writer) (turnOff func(), e
 	proxySwitch, err := newSwitch()
 	var manual *osint.ManualError
 	if errors.As(err, &manual) {
-		fmt.Fprintf(messages, "\ntrafficmcp cannot change the proxy settings of this system by itself.\n%s", manual.Steps)
+		fmt.Fprintf(messages, "\nsentreq cannot change the proxy settings of this system by itself.\n%s", manual.Steps)
 		return func() {}, nil
 	}
 	if err != nil {
@@ -86,15 +86,15 @@ func (a *app) useSystemProxy(wanted bool, messages io.Writer) (turnOff func(), e
 	}
 	turnOff, err = turnOn(proxySwitch, a.proxyListener.Addr().String(), osint.StartWatchdog, messages)
 	if err == nil {
-		fmt.Fprintln(messages, "System proxy:   on, until trafficmcp ends")
+		fmt.Fprintln(messages, "System proxy:   on, until sentreq ends")
 	}
 	return turnOff, err
 }
 
-// proxyCommand is "trafficmcp proxy off".
+// proxyCommand is "sentreq proxy off".
 func proxyCommand(args []string) error {
 	if len(args) != 1 || args[0] != "off" {
-		return errors.New("the only proxy command is \"trafficmcp proxy off\"; to switch it on, run \"trafficmcp start -system-proxy\"")
+		return errors.New("the only proxy command is \"sentreq proxy off\"; to switch it on, run \"sentreq start -system-proxy\"")
 	}
 	proxySwitch, err := newSwitch()
 	if err != nil {
@@ -108,7 +108,7 @@ func proxyOff(proxySwitch *osint.Switch, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(out, cmp.Or(message, "There is nothing to restore: trafficmcp has not changed the system proxy."))
+	fmt.Fprintln(out, cmp.Or(message, "There is nothing to restore: sentreq has not changed the system proxy."))
 	return nil
 }
 
@@ -116,13 +116,13 @@ func proxyOff(proxySwitch *osint.Switch, out io.Writer) error {
 // it leaves its message in a file.
 func watchdog(args []string) error {
 	flags := flag.NewFlagSet("watchdog", flag.ExitOnError)
-	parent := flags.Int("pid", 0, "process `ID` of the trafficmcp to watch, which holds the other end of our input")
+	parent := flags.Int("pid", 0, "process `ID` of the sentreq to watch, which holds the other end of our input")
 	stateFile := flags.String("state", "", "`path` of the state file")
 	adb := flags.String("adb", "", "adb executable for an Android session")
 	serial := flags.String("serial", "", "device serial for an Android session")
 	parse(flags, args)
 	if *parent == 0 || *stateFile == "" {
-		return errors.New("the watchdog is started by trafficmcp when it changes proxy settings")
+		return errors.New("the watchdog is started by sentreq when it changes proxy settings")
 	}
 	restore := func() (string, error) {
 		system, err := osint.SystemProxy()

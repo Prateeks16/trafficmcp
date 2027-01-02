@@ -11,10 +11,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Prateeks16/trafficmcp/internal/curl"
-	"github.com/Prateeks16/trafficmcp/internal/shell"
-	"github.com/Prateeks16/trafficmcp/internal/store"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
+	"github.com/Prateeks16/sentreq/internal/curl"
+	"github.com/Prateeks16/sentreq/internal/shell"
+	"github.com/Prateeks16/sentreq/internal/store"
+	"github.com/Prateeks16/sentreq/internal/summary"
 )
 
 // This file returns sessions in forms that other programs can use: the exact

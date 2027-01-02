@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/atomicfile"
+	"github.com/Prateeks16/sentreq/internal/atomicfile"
 )
 
 const (

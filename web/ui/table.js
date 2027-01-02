@@ -213,7 +213,7 @@ export class Table {
     this.planRender();
   }
 
-  // reset forgets everything. After a restart of trafficmcp, the IDs start again,
+  // reset forgets everything. After a restart of sentreq, the IDs start again,
   // and an old row must not be taken for a new one with the same ID.
   reset() {
     this.box.replaceChildren();

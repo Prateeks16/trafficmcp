@@ -1,4 +1,4 @@
-module github.com/Prateeks16/trafficmcp/site
+module github.com/Prateeks16/sentreq/site
 
 go 1.27.0
 

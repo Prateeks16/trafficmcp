@@ -12,7 +12,7 @@ Solo builders and small teams who build apps with a coding agent (Claude Code, C
 
 ## Product Purpose
 
-trafficmcp is a free, MIT-licensed HTTP(S) debugging proxy shipped as one Go binary. It records every request and response that passes through it (from terminals, browsers and Android devices) so that the developer and their coding agent see the real network traffic of the app they are building. Success: a failing request is found and understood in seconds, by the agent or by the human.
+sentreq is a free, MIT-licensed HTTP(S) debugging proxy shipped as one Go binary. It records every request and response that passes through it (from terminals, browsers and Android devices) so that the developer and their coding agent see the real network traffic of the app they are building. Success: a failing request is found and understood in seconds, by the agent or by the human.
 
 ## Positioning
 
@@ -20,9 +20,9 @@ Agent-first and free with no caps: an MCP server with short, token-lean answers 
 
 ## Operating Context
 
-- The UI runs at `http://127.0.0.1:8889/`, served by `trafficmcp start`, usually in a browser window next to a terminal or editor, either narrow (about 700 to 900 px) or full screen; both must work.
+- The UI runs at `http://127.0.0.1:8889/`, served by `sentreq start`, usually in a browser window next to a terminal or editor, either narrow (about 700 to 900 px) or full screen; both must work.
 - Traffic arrives live; the table grows while the person watches.
-- The same captures are read by the agent (MCP), the terminal (`trafficmcp changes`) and the UI.
+- The same captures are read by the agent (MCP), the terminal (`sentreq changes`) and the UI.
 
 ## Capabilities and Constraints
 
@@ -32,7 +32,7 @@ Agent-first and free with no caps: an MCP server with short, token-lean answers 
 - Keyboard: O and L switch between Overview and Log, S shows or hides the sidebar, Up/Down select, Enter goes to the response, Esc goes back or shows all requests, `/` focuses the filter.
 - The UI shows original values (passwords, tokens); MCP and HAR exports mask them.
 - Stack: plain HTML, CSS and JavaScript in `web/ui`, no build step, embedded into the binary with `go:embed`. Tests in `web/web_test.go` must keep passing.
-- Fully offline: the UI makes no requests outside trafficmcp's own loopback API. No CDNs; the fonts (Geist and Geist Mono) are bundled into the binary.
+- Fully offline: the UI makes no requests outside sentreq's own loopback API. No CDNs; the fonts (Geist and Geist Mono) are bundled into the binary.
 - Headers are shown sorted by name (Go does not keep their order).
 
 ## Evidence on Hand

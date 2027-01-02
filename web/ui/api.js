@@ -73,7 +73,7 @@ export function rawBodyAddress(id, part) {
 // exportFile saves the requests as a file. The format is har or saz.
 export async function exportFile(format, filter) {
   const query = new URLSearchParams({ filter });
-  await save(await get(`/api/${format}?${query}`), `trafficmcp.${format}`);
+  await save(await get(`/api/${format}?${query}`), `sentreq.${format}`);
 }
 
 // save lets the browser store an answer as a file.
@@ -170,7 +170,7 @@ export async function importRules(file) {
 }
 
 export async function exportRules() {
-  await save(await get('/api/rules/export'), 'trafficmcp-rules.json');
+  await save(await get('/api/rules/export'), 'sentreq-rules.json');
 }
 
 // saveNetwork changes the simulated network, and returns what counts now.

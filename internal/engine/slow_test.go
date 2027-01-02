@@ -13,9 +13,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/Prateeks16/trafficmcp/internal/network"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
 )
 
 // slowNetwork returns a network with these settings.
@@ -135,7 +135,7 @@ func TestDownloadsShareTheLineAndAreNotFast(t *testing.T) {
 	}
 }
 
-// Other hosts, and trafficmcp itself, stay as they are, and have no mark.
+// Other hosts, and sentreq itself, stay as they are, and have no mark.
 func TestOnlySomeHostsAreSlow(t *testing.T) {
 	server := startServer(t, false, false, echo)
 	slow := slowNetwork(t, "offline", "*.example.com")

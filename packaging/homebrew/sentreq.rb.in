@@ -1,7 +1,7 @@
-class Trafficmcp < Formula
+class Sentreq < Formula
   desc "Local HTTP and HTTPS debugging proxy"
-  homepage "https://github.com/Prateeks16/trafficmcp"
-  url "https://github.com/Prateeks16/trafficmcp.git",
+  homepage "https://github.com/Prateeks16/sentreq"
+  url "https://github.com/Prateeks16/sentreq.git",
       tag:      "@TAG@",
       revision: "@COMMIT@"
   license "MIT"
@@ -22,12 +22,12 @@ class Trafficmcp < Formula
       -X main.commit=@COMMIT@
       -X main.date=#{time.xmlschema}
     ]
-    system "go", "build", *std_go_args(ldflags:), "./cmd/trafficmcp"
+    system "go", "build", *std_go_args(ldflags:), "./cmd/sentreq"
     doc.install "LICENSE", "THIRD_PARTY_NOTICES.txt"
   end
 
   test do
-    expected = "trafficmcp #{version} (commit @COMMIT@, built "
-    assert_match expected, shell_output("#{bin}/trafficmcp version")
+    expected = "sentreq #{version} (commit @COMMIT@, built "
+    assert_match expected, shell_output("#{bin}/sentreq version")
   end
 end

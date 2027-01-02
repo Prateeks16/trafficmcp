@@ -63,7 +63,7 @@ type rates struct {
 	CacheWriteLong *float64 `json:"cache_write_long"`
 }
 
-// NewPrices returns the prices that come with trafficmcp.
+// NewPrices returns the prices that come with sentreq.
 func NewPrices() *Prices {
 	p := &Prices{models: make(map[string]price)}
 	if err := p.add(listPrices, false); err != nil {
@@ -72,7 +72,7 @@ func NewPrices() *Prices {
 	return p
 }
 
-// LoadPrices returns the prices that come with trafficmcp, and adds or replaces
+// LoadPrices returns the prices that come with sentreq, and adds or replaces
 // those in a file.
 func LoadPrices(path string) (*Prices, error) {
 	data, err := os.ReadFile(path)
@@ -86,7 +86,7 @@ func LoadPrices(path string) (*Prices, error) {
 	return p, nil
 }
 
-// Date says when the prices that come with trafficmcp were checked.
+// Date says when the prices that come with sentreq were checked.
 func (p *Prices) Date() string { return p.date }
 
 func (p *Prices) add(data []byte, own bool) error {

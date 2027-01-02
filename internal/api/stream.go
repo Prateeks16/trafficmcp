@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/filter"
 )
 
 // pingInterval is how long the stream stays silent at most. Writing something

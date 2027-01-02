@@ -7,7 +7,7 @@ Open an issue before starting a large change. Keep code small and plain, explain
 Use Go 1.27 or newer. The race detector needs cgo and a C compiler on `PATH`.
 
 ```sh
-go build ./cmd/trafficmcp
+go build ./cmd/sentreq
 gofmt -l .
 go vet ./...
 go test ./...
@@ -18,7 +18,7 @@ The test of the web UI scripts needs Node.js 22.7 or newer, and is skipped if th
 
 Use `gofmt -w` on any changed Go files listed by the formatting check. In PowerShell, set `$env:CGO_ENABLED = '1'` before running the race test.
 
-`TRAFFICMCP_SYSTEM_TESTS=1` enables the opt-in tests in `./internal/osint`. They temporarily change the real trust store or system proxy settings, can require administrator privileges or a confirmation dialog, and attempt to restore settings afterward. Run them on a disposable machine or runner.
+`SENTREQ_SYSTEM_TESTS=1` enables the opt-in tests in `./internal/osint`. They temporarily change the real trust store or system proxy settings, can require administrator privileges or a confirmation dialog, and attempt to restore settings afterward. Run them on a disposable machine or runner.
 
 ## GitHub Actions
 
@@ -32,21 +32,21 @@ Check a packaging snapshot in **Actions → Packaging**, or run `goreleaser chec
 
 Keep [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) enabled in the GitHub settings.
 
-After the release is public, render the formula into `Formula/trafficmcp.rb` in a checkout of `Prateeks16/homebrew-tap`. Use the release tag and the full commit ID it points to.
+After the release is public, render the formula into `Formula/sentreq.rb` in a checkout of `Prateeks16/homebrew-tap`. Use the release tag and the full commit ID it points to.
 
 ```sh
-tag=v0.1.2
-sh packaging/homebrew/render-formula.sh "$tag" "$(git rev-parse "${tag}^{commit}")" ../homebrew-tap/Formula/trafficmcp.rb
+tag=v0.2.0
+sh packaging/homebrew/render-formula.sh "$tag" "$(git rev-parse "${tag}^{commit}")" ../homebrew-tap/Formula/sentreq.rb
 ```
 
 Review the formula, then commit and push it in the tap repository.
 
-For Scoop, download the `windows-manifests` artifact of the release run, copy `scoop/trafficmcp.json` into `bucket/` of `Prateeks16/scoop-bucket`, and push it. Each push to the tap and the bucket installs trafficmcp on GitHub's machines, with the commands from the README.
+For Scoop, download the `windows-manifests` artifact of the release run, copy `scoop/sentreq.json` into `bucket/` of `Prateeks16/scoop-bucket`, and push it. Each push to the tap and the bucket installs sentreq on GitHub's machines, with the commands from the README.
 
 For npm, download the `npm-packages` artifact of the release run. It has one package for each system and the launcher, which goes last:
 
 ```sh
-for file in prateeks16-trafficmcp-*.tgz trafficmcp-[0-9]*.tgz; do npm publish "$file" --access public; done
+for file in prateeks16-sentreq-*.tgz sentreq-[0-9]*.tgz; do npm publish "$file" --access public; done
 ```
 
 The `windows-manifests` artifact also has the Winget manifests. They can go to `microsoft/winget-pkgs` once the downloads are public.

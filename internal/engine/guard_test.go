@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // protect lets a server stand for our own API. Only the guard knows it: these
@@ -45,7 +45,7 @@ func TestReplayIsGuarded(t *testing.T) {
 			if err != nil {
 				t.Errorf("%s: %v", address, err)
 			}
-			if s, _ := st.Get(id); !strings.Contains(s.Error, "trafficmcp itself") || s.Status != 0 {
+			if s, _ := st.Get(id); !strings.Contains(s.Error, "sentreq itself") || s.Status != 0 {
 				t.Errorf("%s: status %d, error %q", address, s.Status, s.Error)
 			}
 		}
@@ -67,7 +67,7 @@ func TestMapRemoteOfAgentIsGuarded(t *testing.T) {
 				t.Fatal(err)
 			}
 			post(t, client, asked.URL, "x")
-			if s := last(t, st); own.connections.Load() != 0 || !strings.Contains(s.Error, "trafficmcp itself") {
+			if s := last(t, st); own.connections.Load() != 0 || !strings.Contains(s.Error, "sentreq itself") {
 				t.Errorf("%s to %s: %d connections, error %q", asked.URL, own.URL, own.connections.Load(), s.Error)
 			}
 			// The same rule of the user works.
@@ -89,7 +89,7 @@ func TestMapRemoteOfAgentIsGuarded(t *testing.T) {
 }
 
 // Every server on this machine is told that an agent has caused a request, since
-// it can be another trafficmcp. All others are not.
+// it can be another sentreq. All others are not.
 func TestMarkForLoopback(t *testing.T) {
 	tell := func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "%s %s %q", r.Proto, r.Host, r.Header.Values(loopback.AgentHeader))
@@ -166,7 +166,7 @@ func TestReplayThroughUpstreamProxyIsGuarded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := st.Get(id); own.connections.Load() != 0 || !strings.Contains(s.Error, "trafficmcp itself") {
+	if s, _ := st.Get(id); own.connections.Load() != 0 || !strings.Contains(s.Error, "sentreq itself") {
 		t.Errorf("%d connections, error %q", own.connections.Load(), s.Error)
 	}
 }

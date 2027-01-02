@@ -3,7 +3,7 @@ description: A bug, or a place where you got stuck
 body:
   - type: markdown
     attributes:
-      value: Remove passwords, tokens and private addresses first. This page is public. For a security problem, [report it in private](https://github.com/Prateeks16/trafficmcp/security/advisories/new).
+      value: Remove passwords, tokens and private addresses first. This page is public. For a security problem, [report it in private](https://github.com/Prateeks16/sentreq/security/advisories/new).
   - type: textarea
     id: what
     attributes:
@@ -14,7 +14,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: What does "trafficmcp version" print?
+      label: What does "sentreq version" print?
     validations:
       required: true
   - type: input

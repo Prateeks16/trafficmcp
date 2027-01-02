@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/store"
-	"github.com/Prateeks16/trafficmcp/internal/summary"
+	"github.com/Prateeks16/sentreq/internal/store"
+	"github.com/Prateeks16/sentreq/internal/summary"
 )
 
 // The values of the part argument.
@@ -121,21 +121,21 @@ func (t *tools) detail(s store.Session) string {
 }
 
 // describeRules warns that this is not what the program and the server would
-// have said to each other without trafficmcp.
+// have said to each other without sentreq.
 func describeRules(s store.Session) string {
 	var text string
 	switch summary.RuleMark(s) {
 	case "":
 	case "manual":
-		text = "The response is not real: the user has written it by hand at a breakpoint of trafficmcp. The server never saw this request.\n"
+		text = "The response is not real: the user has written it by hand at a breakpoint of sentreq. The server never saw this request.\n"
 	case summary.RuleChanged:
-		text = "Rules of trafficmcp took part in this exchange. The request is as the server got it, and the response as the client got it.\n"
+		text = "Rules of sentreq took part in this exchange. The request is as the server got it, and the response as the client got it.\n"
 	default:
-		text = "The response is not real: a rule of trafficmcp gave it (" + s.Answer + "). The server never saw this request.\n"
+		text = "The response is not real: a rule of sentreq gave it (" + s.Answer + "). The server never saw this request.\n"
 	}
 	text += describeBreakpoint(s.Breakpoint)
 	if s.Replay != nil && s.Replay.ByUser {
-		text += "The user sent this request from the web UI of trafficmcp, and no program did.\n"
+		text += "The user sent this request from the web UI of sentreq, and no program did.\n"
 		if s.Replay.Of != 0 {
 			text += fmt.Sprintf("It is based on request %d.\n", s.Replay.Of)
 		}
@@ -154,9 +154,9 @@ func describeSlowdown(s store.Session) string {
 	case s.Slowed == nil:
 		return ""
 	case s.Status == 0 && s.Error != "":
-		return "The user simulates a bad network with trafficmcp, and this request went over it. So the reason of the failure may not be the server.\n"
+		return "The user simulates a bad network with sentreq, and this request went over it. So the reason of the failure may not be the server.\n"
 	}
-	return fmt.Sprintf("The user simulates a slow network with trafficmcp. It added about %s to the time of this request, so do not blame the server for that.\n", s.Slowed.Added.Round(time.Millisecond))
+	return fmt.Sprintf("The user simulates a slow network with sentreq. It added about %s to the time of this request, so do not blame the server for that.\n", s.Slowed.Added.Round(time.Millisecond))
 }
 
 func describeBreakpoint(at *store.Breakpoint) string {
@@ -167,13 +167,13 @@ func describeBreakpoint(at *store.Breakpoint) string {
 	switch at.Edited {
 	case "":
 	case "both":
-		text = "The user has edited the request and the response at a breakpoint of trafficmcp.\n"
+		text = "The user has edited the request and the response at a breakpoint of sentreq.\n"
 	default:
-		text = "The user has edited the " + at.Edited + " at a breakpoint of trafficmcp.\n"
+		text = "The user has edited the " + at.Edited + " at a breakpoint of sentreq.\n"
 	}
 	switch {
 	case at.Waits != "":
-		text += "The " + at.Waits + " waits at a breakpoint until the user lets it go on in the web UI of trafficmcp. You cannot do that; ask the user, and get this request again later.\n"
+		text += "The " + at.Waits + " waits at a breakpoint until the user lets it go on in the web UI of sentreq. You cannot do that; ask the user, and get this request again later.\n"
 	case at.Open:
 		text += "This exchange is not finished yet. Get it again later.\n"
 	default:

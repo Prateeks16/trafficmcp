@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>trafficmcp</title>
+  <title>sentreq</title>
   <link rel="icon" href="icon.svg">
   <link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
@@ -21,7 +21,7 @@
         </svg>
       </button>
       <img src="icon.svg" alt="" width="22" height="22">
-      <h1>trafficmcp</h1>
+      <h1>sentreq</h1>
     </div>
 
     <nav class="views segmented" role="tablist" aria-label="Views">
@@ -50,7 +50,7 @@
     <p id="rules-notice"><strong id="rules-count"></strong> <button id="show-rules" class="link" type="button">Show rules</button></p>
     <p id="network-notice" hidden><strong role="status"></strong> <button class="link" type="button" title="Make the network as fast as it is">Turn off</button></p>
     <p id="paused-notice"><strong id="paused-count" role="status"></strong> <button id="show-paused" class="link" type="button">Show</button> <button id="continue-all" class="link" type="button" title="Let everything go on unchanged">Continue all</button></p>
-    <p id="agents-notice" title="trafficmcp runs with -allow-changes. Start it without that flag to end this.">Agents can make rules and send requests again</p>
+    <p id="agents-notice" title="sentreq runs with -allow-changes. Start it without that flag to end this.">Agents can make rules and send requests again</p>
   </div>
 
   <div id="toast" class="toast" hidden>
@@ -116,7 +116,7 @@
 
           <div id="overview-empty" class="card empty" hidden>
             <h2>Waiting for traffic</h2>
-            <p>Send the traffic of a program through the proxy. Its address is in the terminal where trafficmcp runs; by default it is 127.0.0.1:8888, as in:</p>
+            <p>Send the traffic of a program through the proxy. Its address is in the terminal where sentreq runs; by default it is 127.0.0.1:8888, as in:</p>
             <pre>curl -x 127.0.0.1:8888 example.com</pre>
           </div>
 
@@ -325,7 +325,7 @@
                   <div class="field" data-field="actions.map_local.file">
                     <label for="rule-map-local-file">File</label>
                     <input id="rule-map-local-file" name="actions.map_local.file" type="text" class="code" spellcheck="false" autocomplete="off" placeholder="its full path">
-                    <p class="hint-text">trafficmcp reads it again for each request.</p>
+                    <p class="hint-text">sentreq reads it again for each request.</p>
                   </div>
                   <div class="field short" data-field="actions.map_local.status">
                     <label for="rule-map-local-status">Status</label>
@@ -496,7 +496,7 @@
             </div>
             <div class="field grows">
               <label>Headers <textarea name="headers" rows="6" class="code" spellcheck="false" autocomplete="off" placeholder="Name: value"></textarea></label>
-              <p class="hint-text">One in each line. trafficmcp adds Content-Length and the like by itself.</p>
+              <p class="hint-text">One in each line. sentreq adds Content-Length and the like by itself.</p>
             </div>
           </div>
           <div class="composer-half">

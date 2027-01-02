@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"trafficmcp/bench/internal/kit"
+	"sentreq/bench/internal/kit"
 )
 
 const (

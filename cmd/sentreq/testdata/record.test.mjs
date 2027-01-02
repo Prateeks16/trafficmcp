@@ -1,4 +1,4 @@
-// CI runs this test with "trafficmcp record", to check that the requests of a
+// CI runs this test with "sentreq record", to check that the requests of a
 // Node.js program end up in the HAR file. It needs Node.js 24 or newer, because
 // older ones ignore HTTP_PROXY, and record needs -local for this local server.
 import assert from 'node:assert/strict';

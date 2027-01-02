@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/filter"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/filter"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // A made-up answer must still be recognizable in a file.
@@ -108,7 +108,7 @@ func TestImportLimitsTheNameOfAProgram(t *testing.T) {
 	}
 }
 
-// These go into lists, and next to the words of trafficmcp itself. A file must not be
+// These go into lists, and next to the words of sentreq itself. A file must not be
 // able to put a text of its own there.
 func TestImportTakesOnlyWhatMakesSense(t *testing.T) {
 	long := strings.Repeat("1", 1000)

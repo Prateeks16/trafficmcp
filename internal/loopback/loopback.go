@@ -9,14 +9,14 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/hosts"
+	"github.com/Prateeks16/sentreq/internal/hosts"
 )
 
 // AgentHeader marks a request to this machine that an agent has caused. The API
 // takes every program on this machine for the user, who can do everything. It
-// refuses requests with this header, even if they come from another trafficmcp
+// refuses requests with this header, even if they come from another sentreq
 // that runs here.
-const AgentHeader = "Trafficmcp-Agent"
+const AgentHeader = "Sentreq-Agent"
 
 // Listen opens a TCP port at addr, and refuses any address that other machines
 // could reach.

@@ -10,8 +10,8 @@ import (
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 	"github.com/sirupsen/logrus"
 
-	"github.com/Prateeks16/trafficmcp/internal/hosts"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/hosts"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // v1.9.6 logs client TLS errors after closing the connection. Keep the pending
@@ -88,7 +88,7 @@ func (tlsFailures) Fire(entry *logrus.Entry) error {
 	if entry.Message == "EOF" {
 		action = "closed during"
 	}
-	detail := "client " + action + " the TLS handshake (it may not trust the trafficmcp CA, or it pins the server certificate): " + entry.Message
+	detail := "client " + action + " the TLS handshake (it may not trust the sentreq CA, or it pins the server certificate): " + entry.Message
 	s := store.Session{
 		Start: f.StartTime, Duration: time.Since(f.StartTime), Method: http.MethodConnect,
 		URL: f.Request.URL.Host, Proto: f.Request.Proto, Error: detail,
@@ -115,9 +115,9 @@ func (t *tunnels) considerFallback(host string) {
 	defer t.mu.Unlock()
 	switch {
 	case t.verified[host]:
-		logrus.Warnf("This client may not trust the trafficmcp CA for %s. Decryption stays enabled because this host already worked. Use -passthrough to tunnel it.", host)
+		logrus.Warnf("This client may not trust the sentreq CA for %s. Decryption stays enabled because this host already worked. Use -passthrough to tunnel it.", host)
 	case t.noAuto:
-		logrus.Warnf("This client may not trust the trafficmcp CA for %s. Automatic passthrough is disabled. Use -passthrough to tunnel it.", host)
+		logrus.Warnf("This client may not trust the sentreq CA for %s. Automatic passthrough is disabled. Use -passthrough to tunnel it.", host)
 	default:
 		now := t.now()
 		if !now.Before(t.autoUntil[host]) {

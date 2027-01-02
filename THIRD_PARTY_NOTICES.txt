@@ -1,4 +1,4 @@
-Third-party notices for trafficmcp
+Third-party notices for sentreq
 
 Module: github.com/andybalholm/brotli v1.2.1
 ------------------------------------------------------------------------

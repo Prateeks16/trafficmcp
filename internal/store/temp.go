@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const runPrefix = "trafficmcp-"
+const runPrefix = "sentreq-"
 
 // Open makes a private directory for the files of this process.
 func Open(maxMemory, maxDisk int64) (*Store, error) {

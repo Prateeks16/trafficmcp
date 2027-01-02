@@ -26,8 +26,8 @@ import (
 )
 
 const (
-	keyFile  = "trafficmcp-ca.key"
-	certFile = "trafficmcp-ca.pem"
+	keyFile  = "sentreq-ca.key"
+	certFile = "sentreq-ca.pem"
 )
 
 // CA signs certificates with the root of this machine. It implements the
@@ -47,13 +47,13 @@ type CA struct {
 }
 
 // DefaultDir returns the folder for the CA in the user's own config folder,
-// such as ~/.config/trafficmcp or %AppData%\trafficmcp.
+// such as ~/.config/sentreq or %AppData%\sentreq.
 func DefaultDir() (string, error) {
 	config, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("find the config folder: %w", err)
 	}
-	return filepath.Join(config, "trafficmcp"), nil
+	return filepath.Join(config, "sentreq"), nil
 }
 
 // Open loads the CA from dir, or creates it if dir has neither of its files.
@@ -98,7 +98,7 @@ func Open(dir string) (*CA, error) {
 	return loadSoon(dir, keyPath, certPath)
 }
 
-// loadSoon is for a second trafficmcp that starts in the same moment as the first
+// loadSoon is for a second sentreq that starts in the same moment as the first
 // one ever: that one is still writing its CA, and both have to use the same.
 func loadSoon(dir, keyPath, certPath string) (made *CA, err error) {
 	for range 50 {

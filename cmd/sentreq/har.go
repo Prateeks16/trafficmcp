@@ -15,21 +15,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/archive"
-	"github.com/Prateeks16/trafficmcp/internal/har"
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/archive"
+	"github.com/Prateeks16/sentreq/internal/har"
+	"github.com/Prateeks16/sentreq/internal/loopback"
 )
 
 // sazPasswordVariable has the password for a SAZ to import. It is no flag, because other
 // users of the computer may see the command line.
-const sazPasswordVariable = "TRAFFICMCP_SAZ_PASSWORD"
+const sazPasswordVariable = "SENTREQ_SAZ_PASSWORD"
 
-// archiveCommand is "trafficmcp har" and "trafficmcp saz". The name of a file can
-// also ask for the other format, so "trafficmcp har import traffic.saz" works.
+// archiveCommand is "sentreq har" and "sentreq saz". The name of a file can
+// also ask for the other format, so "sentreq har import traffic.saz" works.
 func archiveCommand(ctx context.Context, format archive.Format, args []string) error {
 	name := strings.ToLower(format.Name)
 	if len(args) == 0 {
-		return fmt.Errorf("use trafficmcp %[1]s export or trafficmcp %[1]s import", name)
+		return fmt.Errorf("use sentreq %[1]s export or sentreq %[1]s import", name)
 	}
 	switch args[0] {
 	case "export":
@@ -76,7 +76,7 @@ func exportArchive(ctx context.Context, format archive.Format, args []string) er
 // work, such as on Windows while another program has that file open, the new one
 // stays where it is, and the error says where.
 func saveArchive(path string, write func(io.Writer) error) error {
-	file, err := os.CreateTemp(filepath.Dir(path), ".trafficmcp-*"+filepath.Ext(path))
+	file, err := os.CreateTemp(filepath.Dir(path), ".sentreq-*"+filepath.Ext(path))
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ func importArchive(ctx context.Context, format archive.Format, args []string) er
 	api := flags.String("api", defaultAPI, "`address` of the API")
 	flags.Parse(args)
 	if flags.NArg() != 1 {
-		return fmt.Errorf("use trafficmcp %s import [-api address] file", strings.ToLower(format.Name))
+		return fmt.Errorf("use sentreq %s import [-api address] file", strings.ToLower(format.Name))
 	}
 	file, err := os.Open(flags.Arg(0))
 	if err != nil {
@@ -137,7 +137,7 @@ func requestArchive(ctx context.Context, address, method string, format archive.
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("could not reach the API at %s. Run trafficmcp start first: %w", address, err)
+		return nil, fmt.Errorf("could not reach the API at %s. Run sentreq start first: %w", address, err)
 	}
 	wanted := archive.HAR.MediaType // of the result of an import too
 	if method == http.MethodGet {

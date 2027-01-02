@@ -8,7 +8,7 @@ import (
 	"strconv"
 )
 
-// The watchdog is a second trafficmcp process that does nothing but wait for
+// The watchdog is a second sentreq process that does nothing but wait for
 // the end of the first one, the parent. If the parent was killed, it could not
 // restore the proxy settings. The watchdog then does it instead.
 //

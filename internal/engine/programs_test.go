@@ -13,8 +13,8 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
-	"github.com/Prateeks16/trafficmcp/internal/process"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/process"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // slowLookup is more than the system needs to say who has a connection, also when

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // getJSON calls the API and decodes the answer into out.
@@ -341,7 +341,7 @@ func TestPageAndSecurityHeaders(t *testing.T) {
 		}
 	}
 	rec := get(testStore(), "localhost", "/")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>trafficmcp</title>") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>sentreq</title>") {
 		t.Errorf("GET / = %d: %.200s", rec.Code, rec.Body)
 	}
 }

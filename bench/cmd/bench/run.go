@@ -21,7 +21,7 @@ import (
 type result struct {
 	Task         string    `json:"task"`
 	Agent        string    `json:"agent"`
-	Mode         string    `json:"mode"` // "trafficmcp" or "plain"
+	Mode         string    `json:"mode"` // "sentreq" or "plain"
 	Model        string    `json:"model,omitempty"`
 	Started      time.Time `json:"started"`
 	Seconds      float64   `json:"seconds"`
@@ -35,7 +35,7 @@ type result struct {
 	OutputTokens int64     `json:"output_tokens"`
 	TotalTokens  int64     `json:"total_tokens"`
 	ToolCalls    int       `json:"tool_calls"`
-	ProxyCalls   int       `json:"proxy_calls"` // calls to trafficmcp's MCP tools
+	ProxyCalls   int       `json:"proxy_calls"` // calls to sentreq's MCP tools
 	Turns        int       `json:"turns,omitempty"`
 	CostUSD      float64   `json:"cost_usd,omitempty"` // what Claude Code reports; on a subscription nothing is billed
 	AgentError   string    `json:"agent_error,omitempty"`
@@ -51,7 +51,7 @@ func prompt(t *task, withProxy bool, repro string) string {
 	b.WriteString("`./repro` (repro.exe on Windows) reproduces it: it builds the program from this folder, runs the scenario and prints `ok` once the problem is gone. Its source is not available, like a customer's app. The program's logs are in `logs/`.\n\n")
 	fmt.Fprintf(&b, "Its last run printed:\n\n```\n%s\n```\n\n", strings.TrimSpace(repro))
 	if withProxy {
-		b.WriteString("trafficmcp, an HTTP debugging proxy, is running. It captured every request and response of that run, and captures each new `./repro` run. Its MCP tools (server `trafficmcp`) show that traffic.\n\n")
+		b.WriteString("sentreq, an HTTP debugging proxy, is running. It captured every request and response of that run, and captures each new `./repro` run. Its MCP tools (server `sentreq`) show that traffic.\n\n")
 	}
 	b.WriteString("Find the cause and fix it in the program's source. Do not change `repro` or the existing tests. When `./repro` prints `ok`, stop and reply with one or two sentences naming the cause.\n\n")
 	b.WriteString(isolation)
@@ -61,13 +61,13 @@ func prompt(t *task, withProxy bool, repro string) string {
 func runCommand(root string, tasks []*task, args []string) error {
 	flags := flag.NewFlagSet("run", flag.ExitOnError)
 	agents := flags.String("agent", "claude", "agents to run: claude, codex, or both")
-	modes := flags.String("mode", "both", "trafficmcp, plain, or both")
+	modes := flags.String("mode", "both", "sentreq, plain, or both")
 	names := flags.String("task", "all", "comma-separated task IDs, or all")
 	repeat := flags.Int("n", 1, "runs of each task, agent and mode")
 	out := flags.String("out", filepath.Join(root, "results"), "folder for results.jsonl, results.md and logs")
 	timeout := flags.Duration("timeout", 15*time.Minute, "time limit of one agent run")
 	model := flags.String("model", "", "model to ask the agent for (default: the agent's own default)")
-	tmcp := flags.String("trafficmcp", "", "trafficmcp program to use (default: build it from this repository)")
+	tmcp := flags.String("sentreq", "", "sentreq program to use (default: build it from this repository)")
 	codexSandbox := flags.String("codex-sandbox", "workspace-write", "Codex sandbox: workspace-write or danger-full-access")
 	keep := flags.Bool("keep", false, "keep the task folders after each run")
 	dry := flags.Bool("dry", false, "do everything but start the agent, and record nothing: checks the setup without using any agent")
@@ -81,7 +81,7 @@ func runCommand(root string, tasks []*task, args []string) error {
 	if err != nil {
 		return err
 	}
-	modeList, err := splitChoice(*modes, "trafficmcp", "plain")
+	modeList, err := splitChoice(*modes, "sentreq", "plain")
 	if err != nil {
 		return err
 	}
@@ -94,10 +94,10 @@ func runCommand(root string, tasks []*task, args []string) error {
 		return err
 	}
 	proxyExe := *tmcp
-	if proxyExe == "" && contains(modeList, "trafficmcp") {
-		proxyExe = filepath.Join(root, ".cache", exe("trafficmcp"))
-		fmt.Println("building trafficmcp ...")
-		if err := goBuild(filepath.Dir(root), proxyExe, "./cmd/trafficmcp"); err != nil {
+	if proxyExe == "" && contains(modeList, "sentreq") {
+		proxyExe = filepath.Join(root, ".cache", exe("sentreq"))
+		fmt.Println("building sentreq ...")
+		if err := goBuild(filepath.Dir(root), proxyExe, "./cmd/sentreq"); err != nil {
 			return err
 		}
 	}
@@ -128,7 +128,7 @@ func runCommand(root string, tasks []*task, args []string) error {
 						fmt.Printf("%s; graded unsolved as expected: %v\n", r.AgentError, !r.Solved)
 						continue
 					}
-					fmt.Printf("solved %v, %d tokens, %d tool calls (%d trafficmcp), %.0f s\n", r.Solved, r.TotalTokens, r.ToolCalls, r.ProxyCalls, r.Seconds)
+					fmt.Printf("solved %v, %d tokens, %d tool calls (%d sentreq), %.0f s\n", r.Solved, r.TotalTokens, r.ToolCalls, r.ProxyCalls, r.Seconds)
 					if err := appendResult(*out, r); err != nil {
 						return err
 					}
@@ -151,7 +151,7 @@ type runOptions struct {
 func runOne(root string, t *task, agent, mode string, o runOptions) (*result, error) {
 	started := time.Now()
 	id := fmt.Sprintf("%s-%s-%s-%s", started.Format("20060102-150405"), t.ID, agent, mode)
-	dir := filepath.Join(os.TempDir(), "trafficmcp-bench", id)
+	dir := filepath.Join(os.TempDir(), "sentreq-bench", id)
 	if err := prepare(root, t, dir); err != nil {
 		return nil, err
 	}
@@ -159,12 +159,12 @@ func runOne(root string, t *task, agent, mode string, o runOptions) (*result, er
 		defer os.RemoveAll(dir)
 	}
 
-	withProxy := mode == "trafficmcp"
-	var proxy *trafficmcp
+	withProxy := mode == "sentreq"
+	var proxy *sentreq
 	reproEnv := []string{"REPRO_PROXY="}
 	if withProxy {
 		var err error
-		proxy, err = startTrafficmcp(o.proxyExe, filepath.Join(o.out, "logs", id+"-trafficmcp.log"))
+		proxy, err = startSentreq(o.proxyExe, filepath.Join(o.out, "logs", id+"-sentreq.log"))
 		if err != nil {
 			return nil, err
 		}
@@ -185,7 +185,7 @@ func runOne(root string, t *task, agent, mode string, o runOptions) (*result, er
 	var err error
 	switch {
 	case o.dry:
-		err = errors.New("dry run: repro sent " + proxy.captured() + " through trafficmcp; agent not started")
+		err = errors.New("dry run: repro sent " + proxy.captured() + " through sentreq; agent not started")
 	case agent == "claude":
 		err = runClaude(dir, text, proxy, o, logPath, r)
 	case agent == "codex":
@@ -212,8 +212,8 @@ func runOne(root string, t *task, agent, mode string, o runOptions) (*result, er
 }
 
 // agentEnv is the environment of an agent run. HTTP proxies of the user are
-// left alone; REPRO_PROXY tells ./repro to go through trafficmcp.
-func agentEnv(dir string, proxy *trafficmcp, extra ...string) []string {
+// left alone; REPRO_PROXY tells ./repro to go through sentreq.
+func agentEnv(dir string, proxy *sentreq, extra ...string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		// CLAUDECODE marks a Claude Code session; a nested one would refuse to start.
@@ -233,12 +233,12 @@ func agentEnv(dir string, proxy *trafficmcp, extra ...string) []string {
 	return append(env, extra...)
 }
 
-func runClaude(dir, text string, proxy *trafficmcp, o runOptions, logPath string, r *result) error {
+func runClaude(dir, text string, proxy *sentreq, o runOptions, logPath string, r *result) error {
 	servers := map[string]any{}
 	allowed := "Bash,Read,Edit,Write,Glob,Grep"
 	if proxy != nil {
-		servers["trafficmcp"] = map[string]string{"type": "http", "url": proxy.apiURL + "/mcp"}
-		allowed += ",mcp__trafficmcp"
+		servers["sentreq"] = map[string]string{"type": "http", "url": proxy.apiURL + "/mcp"}
+		allowed += ",mcp__sentreq"
 	}
 	config, _ := json.Marshal(map[string]any{"mcpServers": servers})
 	configFile := filepath.Join(filepath.Dir(dir), filepath.Base(dir)+"-mcp.json")
@@ -288,7 +288,7 @@ func runClaude(dir, text string, proxy *trafficmcp, o runOptions, logPath string
 			for _, c := range ev.Message.Content {
 				if c.Type == "tool_use" {
 					r.ToolCalls++
-					if strings.HasPrefix(c.Name, "mcp__trafficmcp__") {
+					if strings.HasPrefix(c.Name, "mcp__sentreq__") {
 						r.ProxyCalls++
 					}
 				}
@@ -307,7 +307,7 @@ func runClaude(dir, text string, proxy *trafficmcp, o runOptions, logPath string
 	return runErr
 }
 
-func runCodex(dir, text string, proxy *trafficmcp, o runOptions, logPath string, r *result) error {
+func runCodex(dir, text string, proxy *sentreq, o runOptions, logPath string, r *result) error {
 	args := []string{"exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
 		"-C", dir, "-s", o.codexSandbox}
 	if o.codexSandbox == "workspace-write" {
@@ -319,8 +319,8 @@ func runCodex(dir, text string, proxy *trafficmcp, o runOptions, logPath string,
 	}
 	if proxy != nil {
 		args = append(args,
-			"-c", fmt.Sprintf("mcp_servers.trafficmcp.url=%q", proxy.apiURL+"/mcp"),
-			"-c", "mcp_servers.trafficmcp.tool_timeout_sec=130")
+			"-c", fmt.Sprintf("mcp_servers.sentreq.url=%q", proxy.apiURL+"/mcp"),
+			"-c", "mcp_servers.sentreq.tool_timeout_sec=130")
 	}
 	if o.model != "" {
 		args = append(args, "-m", o.model)
@@ -353,7 +353,7 @@ func runCodex(dir, text string, proxy *trafficmcp, o runOptions, logPath string,
 			switch ev.Item.Type {
 			case "command_execution", "file_change", "mcp_tool_call", "web_search":
 				r.ToolCalls++
-				if ev.Item.Type == "mcp_tool_call" && ev.Item.Server == "trafficmcp" {
+				if ev.Item.Type == "mcp_tool_call" && ev.Item.Server == "sentreq" {
 					r.ProxyCalls++
 				}
 			case "agent_message":
@@ -419,19 +419,19 @@ func runAgent(dir string, timeout time.Duration, env []string, logPath, name str
 	return lines, nil
 }
 
-// trafficmcp is a running trafficmcp started for one agent run.
-type trafficmcp struct {
+// sentreq is a running sentreq started for one agent run.
+type sentreq struct {
 	cmd      *exec.Cmd
 	log      *os.File
 	proxyURL string
 	apiURL   string
 }
 
-func startTrafficmcp(program, logPath string) (*trafficmcp, error) {
-	return startTrafficmcpArgs(program, logPath)
+func startSentreq(program, logPath string) (*sentreq, error) {
+	return startSentreqArgs(program, logPath)
 }
 
-func startTrafficmcpArgs(program, logPath string, extra ...string) (*trafficmcp, error) {
+func startSentreqArgs(program, logPath string, extra ...string) (*sentreq, error) {
 	proxyPort, apiPort := freePort(), freePort()
 	logFile, err := os.Create(logPath)
 	if err != nil {
@@ -445,7 +445,7 @@ func startTrafficmcpArgs(program, logPath string, extra ...string) (*trafficmcp,
 		logFile.Close()
 		return nil, err
 	}
-	p := &trafficmcp{cmd: cmd, log: logFile,
+	p := &sentreq{cmd: cmd, log: logFile,
 		proxyURL: fmt.Sprintf("http://127.0.0.1:%d", proxyPort),
 		apiURL:   fmt.Sprintf("http://127.0.0.1:%d", apiPort)}
 	client := &http.Client{Timeout: time.Second}
@@ -459,11 +459,11 @@ func startTrafficmcpArgs(program, logPath string, extra ...string) (*trafficmcp,
 		}
 	}
 	p.stop()
-	return nil, errors.New("trafficmcp did not start; see " + logPath)
+	return nil, errors.New("sentreq did not start; see " + logPath)
 }
 
-// captured says how many requests trafficmcp holds, for dry runs.
-func (p *trafficmcp) captured() string {
+// captured says how many requests sentreq holds, for dry runs.
+func (p *sentreq) captured() string {
 	if p == nil {
 		return "nothing (plain mode)"
 	}
@@ -479,15 +479,15 @@ func (p *trafficmcp) captured() string {
 	return fmt.Sprintf("%d requests", page.Total)
 }
 
-// stop ends trafficmcp. Windows has no gentle way to stop another console
-// program, so it is killed, and its body folder (trafficmcp-<pid> in the temp
+// stop ends sentreq. Windows has no gentle way to stop another console
+// program, so it is killed, and its body folder (sentreq-<pid> in the temp
 // folder, which a normal exit removes) is removed here.
-func (p *trafficmcp) stop() {
+func (p *sentreq) stop() {
 	if p.cmd.Process != nil && p.cmd.ProcessState == nil {
 		pid := p.cmd.Process.Pid
 		p.cmd.Process.Kill()
 		p.cmd.Wait()
-		os.RemoveAll(filepath.Join(os.TempDir(), fmt.Sprintf("trafficmcp-%d", pid)))
+		os.RemoveAll(filepath.Join(os.TempDir(), fmt.Sprintf("sentreq-%d", pid)))
 	}
 	p.log.Close()
 }

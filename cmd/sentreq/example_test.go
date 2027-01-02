@@ -105,7 +105,7 @@ func TestExamplePortTaken(t *testing.T) {
 	defer other.Close()
 	var out bytes.Buffer
 	err = example(t.Context(), []string{"-listen", "127.0.0.1:0", "-api", other.Addr().String()}, &out)
-	if err == nil || !strings.Contains(err.Error(), "no trafficmcp answers") || out.Len() > 0 {
+	if err == nil || !strings.Contains(err.Error(), "no sentreq answers") || out.Len() > 0 {
 		t.Errorf("%v, output %q", err, &out)
 	}
 }

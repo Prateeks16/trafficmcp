@@ -88,7 +88,7 @@ func TestOpenReplacesStaleDirectoryForCurrentPID(t *testing.T) {
 
 func TestCleanStaleBodyDirectories(t *testing.T) {
 	root := t.TempDir()
-	for _, name := range []string{"trafficmcp-12", "trafficmcp-13", "trafficmcp-not-a-pid", "other-12"} {
+	for _, name := range []string{"sentreq-12", "sentreq-13", "sentreq-not-a-pid", "other-12"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -100,7 +100,7 @@ func TestCleanStaleBodyDirectories(t *testing.T) {
 	if err != nil || len(dirs) != 3 {
 		t.Fatalf("left %v: %v", dirs, err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "trafficmcp-12")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "sentreq-12")); !os.IsNotExist(err) {
 		t.Fatalf("stale directory remains: %v", err)
 	}
 }

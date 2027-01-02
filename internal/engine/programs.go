@@ -7,8 +7,8 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
-	"github.com/Prateeks16/trafficmcp/internal/process"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/process"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // programs knows which program is behind each connection to the proxy. It asks

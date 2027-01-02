@@ -57,7 +57,7 @@ func (c *CA) signLeaf(host string) (*tls.Certificate, error) {
 		SerialNumber: serial,
 		// The host is not in here, because clients only look at the names
 		// below, and a CommonName cannot hold more than 64 characters.
-		Subject:               pkix.Name{Organization: []string{"trafficmcp"}},
+		Subject:               pkix.Name{Organization: []string{"sentreq"}},
 		NotBefore:             start,
 		NotAfter:              end,
 		KeyUsage:              x509.KeyUsageDigitalSignature,

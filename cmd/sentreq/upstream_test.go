@@ -16,7 +16,7 @@ import (
 
 const upstreamPassword = "Tr0ub4dor"
 
-// startApp runs trafficmcp with these flags, and returns the address of its API
+// startApp runs sentreq with these flags, and returns the address of its API
 // and a client that goes through its proxy.
 func startApp(t *testing.T, s settings) (*app, string, *http.Client) {
 	t.Helper()
@@ -40,7 +40,7 @@ func startApp(t *testing.T, s settings) (*app, string, *http.Client) {
 }
 
 // The password of the upstream proxy must not show up in anything that
-// trafficmcp prints, stores or serves, whether the login works or not.
+// sentreq prints, stores or serves, whether the login works or not.
 func TestUpstreamPasswordStaysSecret(t *testing.T) {
 	var refuse atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +154,7 @@ func TestRecordUpstream(t *testing.T) {
 	}
 }
 
-// With a trafficmcp that already runs, "mcp" only connects to it, and has to say
+// With a sentreq that already runs, "mcp" only connects to it, and has to say
 // that it does not use the upstream proxy.
 func TestIgnoredUpstream(t *testing.T) {
 	for _, tt := range []struct{ flag, variable, want string }{

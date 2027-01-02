@@ -21,7 +21,7 @@ type Answer struct {
 	Note   string // what went wrong, if anything
 }
 
-const blockText = "Blocked by a rule of trafficmcp.\n"
+const blockText = "Blocked by a rule of sentreq.\n"
 
 // Answer makes the response of a rule that answers requests itself. A blocked
 // request gets a 403 and not a broken connection: programs often try again after
@@ -81,7 +81,7 @@ func (m *MapLocal) answer() Answer {
 	if err != nil {
 		return Answer{
 			Kind: "file", Status: http.StatusBadGateway, Header: newHeader(nil),
-			Body: []byte("trafficmcp could not read the file of a rule.\n"),
+			Body: []byte("sentreq could not read the file of a rule.\n"),
 			Note: fmt.Sprintf("the file %s could not be read: %v", m.File, err),
 		}
 	}

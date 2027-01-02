@@ -21,7 +21,7 @@ func newFakeSetup(t *testing.T, programs ...string) (s *agentSetup, out *bytes.B
 	out, calls, answer = &bytes.Buffer{}, &[]string{}, map[string]string{}
 	home := t.TempDir()
 	s = &agentSetup{
-		command: []string{"/opt/my tools/trafficmcp"}, home: home, codexHome: home, out: out,
+		command: []string{"/opt/my tools/sentreq"}, home: home, codexHome: home, out: out,
 		lookPath: func(name string) (string, error) {
 			if slices.Contains(programs, name) {
 				return name, nil
@@ -47,7 +47,7 @@ func TestInstallClaude(t *testing.T) {
 	if err := s.setUp("install", nil); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"claude mcp add --scope user trafficmcp -- /opt/my tools/trafficmcp mcp"}
+	want := []string{"claude mcp add --scope user sentreq -- /opt/my tools/sentreq mcp"}
 	if !slices.Equal(*calls, want) {
 		t.Errorf("calls = %q, want %q", *calls, want)
 	}
@@ -56,7 +56,7 @@ func TestInstallClaude(t *testing.T) {
 	}
 
 	out.Reset()
-	answer["mcp add"] = "MCP server trafficmcp already exists in user config"
+	answer["mcp add"] = "MCP server sentreq already exists in user config"
 	if err := s.setUp("install", nil); err != nil || !strings.Contains(out.String(), "nothing changed") || strings.Contains(out.String(), "Restart") {
 		t.Errorf("again: %v, %q", err, out)
 	}
@@ -69,18 +69,18 @@ func TestInstallClaude(t *testing.T) {
 
 func TestInstallCodex(t *testing.T) {
 	s, out, calls, answer := newFakeSetup(t, "codex")
-	answer["mcp get"] = "Error: No MCP server named 'trafficmcp' found."
+	answer["mcp get"] = "Error: No MCP server named 'sentreq' found."
 	config := filepath.Join(s.codexHome, "config.toml")
 	// What "codex mcp add" leaves behind.
-	before := "# mine\r\n[mcp_servers.trafficmcp]\r\ncommand = 'x'\r\n[mcp_servers.other]\r\n"
+	before := "# mine\r\n[mcp_servers.sentreq]\r\ncommand = 'x'\r\n[mcp_servers.other]\r\n"
 	write(t, config, before)
 	if err := s.setUp("install", nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(*calls) != 2 || (*calls)[1] != "codex mcp add trafficmcp -- /opt/my tools/trafficmcp mcp" {
+	if len(*calls) != 2 || (*calls)[1] != "codex mcp add sentreq -- /opt/my tools/sentreq mcp" {
 		t.Errorf("calls = %q", *calls)
 	}
-	want := "# mine\r\n[mcp_servers.trafficmcp]\r\ntool_timeout_sec = 130\ncommand = 'x'\r\n[mcp_servers.other]\r\n"
+	want := "# mine\r\n[mcp_servers.sentreq]\r\ntool_timeout_sec = 130\ncommand = 'x'\r\n[mcp_servers.other]\r\n"
 	if got := read(t, config); got != want {
 		t.Errorf("config = %q, want %q", got, want)
 	}
@@ -103,7 +103,7 @@ func TestInstallCodex(t *testing.T) {
 
 func TestInstallCursor(t *testing.T) {
 	s, _, _, _ := newFakeSetup(t)
-	s.command = []string{`C:\my tools\trafficmcp.exe`}
+	s.command = []string{`C:\my tools\sentreq.exe`}
 	path := filepath.Join(s.home, ".cursor", "mcp.json")
 	if err := s.setUp("install", []string{"cursor"}); err == nil {
 		t.Error("no error without the folder of Cursor")
@@ -119,7 +119,7 @@ func TestInstallCursor(t *testing.T) {
 		if err := json.Unmarshal([]byte(read(t, path)), &got); err != nil {
 			t.Fatal(err)
 		}
-		if entry := got.McpServers["trafficmcp"]; entry.Command != s.command[0] || !slices.Equal(entry.Args, []string{"mcp"}) {
+		if entry := got.McpServers["sentreq"]; entry.Command != s.command[0] || !slices.Equal(entry.Args, []string{"mcp"}) {
 			t.Errorf("from %q: %+v", before, got)
 		}
 	}
@@ -144,7 +144,7 @@ func TestInstallCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 	added := read(t, path)
-	if !strings.Contains(added, `"trafficmcp"`) || !strings.Contains(added, "a=1&b=<2>") {
+	if !strings.Contains(added, `"sentreq"`) || !strings.Contains(added, "a=1&b=<2>") {
 		t.Errorf("after install:\n%s", added)
 	}
 	if err := s.setUp("install", nil); err != nil || read(t, path) != added {
@@ -177,7 +177,7 @@ func TestCursorLinkStays(t *testing.T) {
 	if err := s.setUp("install", nil); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 || !strings.Contains(read(t, real), "trafficmcp") {
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 || !strings.Contains(read(t, real), "sentreq") {
 		t.Errorf("the link was replaced, or its file not changed (%v)", err)
 	}
 }
@@ -216,7 +216,7 @@ func TestInstallDryRun(t *testing.T) {
 	if err := s.setUp("install", nil); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(*calls, []string{"codex mcp get trafficmcp"}) {
+	if !slices.Equal(*calls, []string{"codex mcp get sentreq"}) {
 		t.Errorf("calls = %q, want only the question to Codex", *calls)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -261,7 +261,7 @@ func TestStablePath(t *testing.T) {
 	if err := os.Link(exe, same); err != nil {
 		t.Skip("cannot make links here:", err)
 	}
-	for _, test := range []struct{ found, want string }{{same, same}, {other, exe}, {"", exe}, {"trafficmcp", exe}} {
+	for _, test := range []struct{ found, want string }{{same, same}, {other, exe}, {"", exe}, {"sentreq", exe}} {
 		got := stablePath(exe, func(string) (string, error) {
 			if test.found == "" {
 				return "", exec.ErrNotFound
@@ -284,7 +284,7 @@ func TestInstallThroughCmdFile(t *testing.T) {
 	os.Mkdir(dir, 0o755)
 	write(t, filepath.Join(dir, "claude.cmd"), "@echo off\r\n:next\r\nif \"%~1\"==\"\" exit /b 0\r\necho [%~1]>>\"%~dp0args.txt\"\r\nshift /1\r\ngoto next\r\n")
 	s, _, _, _ := newFakeSetup(t)
-	s.command = []string{`C:\Program Files (x86)\a b\trafficmcp.exe`}
+	s.command = []string{`C:\Program Files (x86)\a b\sentreq.exe`}
 	t.Setenv("PATH", dir+";"+os.Getenv("PATH"))
 	// Some terminals have this variable already, which would hide a problem. The
 	// first line lets the test restore it.
@@ -300,14 +300,14 @@ func TestInstallThroughCmdFile(t *testing.T) {
 	if err := s.setUp("install", []string{"claude"}); err != nil {
 		t.Fatal(err)
 	}
-	want := "[mcp]\r\n[add]\r\n[--scope]\r\n[user]\r\n[trafficmcp]\r\n[--]\r\n[" + s.command[0] + "]\r\n[mcp]\r\n"
+	want := "[mcp]\r\n[add]\r\n[--scope]\r\n[user]\r\n[sentreq]\r\n[--]\r\n[" + s.command[0] + "]\r\n[mcp]\r\n"
 	if got := read(t, filepath.Join(dir, "args.txt")); got != want {
 		t.Errorf("the file got %q, want %q", got, want)
 	}
 
 	// cmd.exe would change these paths, or run a part of them.
 	os.Remove(filepath.Join(dir, "args.txt"))
-	for _, exe := range []string{`C:\R&D\trafficmcp.exe`, `C:\a^b\trafficmcp.exe`, `C:\%OS%\trafficmcp.exe`} {
+	for _, exe := range []string{`C:\R&D\sentreq.exe`, `C:\a^b\sentreq.exe`, `C:\%OS%\sentreq.exe`} {
 		s.command = []string{exe}
 		if err := s.setUp("install", []string{"claude"}); err == nil || !strings.Contains(err.Error(), `"command"`) {
 			t.Errorf("%s: %v, want the entry to add by hand", exe, err)
@@ -337,25 +337,25 @@ func read(t *testing.T, path string) string {
 // npx keeps the program in a cache, so agents get the command instead.
 func TestPackageCache(t *testing.T) {
 	for path, want := range map[string]bool{
-		"/home/me/.npm/_npx/1a2b/node_modules/@prateeks16/trafficmcp-linux-x64/bin/trafficmcp":       true,
-		"/home/me/.cache/pnpm/dlx-123/node_modules/@prateeks16/trafficmcp-linux-x64/bin/trafficmcp":  true,
-		"/tmp/bunx-1000-trafficmcp@latest/node_modules/@prateeks16/trafficmcp-linux-x64/bin/traffic": true,
-		"/usr/lib/node_modules/trafficmcp/node_modules/@prateeks16/trafficmcp-linux-x64/bin/traffic": false,
-		"/home/dlxfan/bin/trafficmcp": false,
+		"/home/me/.npm/_npx/1a2b/node_modules/@prateeks16/sentreq-linux-x64/bin/sentreq":       true,
+		"/home/me/.cache/pnpm/dlx-123/node_modules/@prateeks16/sentreq-linux-x64/bin/sentreq":  true,
+		"/tmp/bunx-1000-sentreq@latest/node_modules/@prateeks16/sentreq-linux-x64/bin/traffic": true,
+		"/usr/lib/node_modules/sentreq/node_modules/@prateeks16/sentreq-linux-x64/bin/traffic": false,
+		"/home/dlxfan/bin/sentreq": false,
 	} {
 		if got := fromPackageCache(path); got != want {
 			t.Errorf("%s: %v, want %v", path, got, want)
 		}
 	}
 	s := agentSetup{command: npxCommand("windows")}
-	if got := s.entry(); got.Command != "cmd" || !slices.Equal(got.Args, []string{"/c", "npx", "-y", "trafficmcp", "mcp"}) {
+	if got := s.entry(); got.Command != "cmd" || !slices.Equal(got.Args, []string{"/c", "npx", "-y", "sentreq", "mcp"}) {
 		t.Errorf("entry = %+v", got)
 	}
 	if got := s.entry(); len(got.Args) != 5 || len(s.command) != 5 {
 		t.Errorf("the entry changed the command: %q", s.command)
 	}
 	s.command = npxCommand("linux")
-	if got, want := strings.Join(s.addArgs("mcp", "add"), " "), "mcp add trafficmcp -- npx -y trafficmcp mcp"; got != want {
+	if got, want := strings.Join(s.addArgs("mcp", "add"), " "), "mcp add sentreq -- npx -y sentreq mcp"; got != want {
 		t.Errorf("arguments = %q, want %q", got, want)
 	}
 }

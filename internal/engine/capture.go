@@ -13,11 +13,11 @@ import (
 
 	"github.com/lqqyt2423/go-mitmproxy/proxy"
 
-	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/network"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/breakpoints"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // capture is the go-mitmproxy addon that fills the store. go-mitmproxy calls
@@ -224,10 +224,10 @@ func (c *capture) SSEMessage(f *proxy.Flow) {
 // AccessProxyServer answers requests sent to the proxy as if it were a website.
 func (c *capture) AccessProxyServer(r *http.Request, w http.ResponseWriter) {
 	if r.Header.Get(loopback.AgentHeader) != "" {
-		http.Error(w, "agents cannot use trafficmcp itself", http.StatusForbidden)
+		http.Error(w, "agents cannot use sentreq itself", http.StatusForbidden)
 		return
 	}
-	http.Error(w, "This is the trafficmcp proxy. Set it as the HTTP proxy of your client.", http.StatusBadRequest)
+	http.Error(w, "This is the sentreq proxy. Set it as the HTTP proxy of your client.", http.StatusBadRequest)
 }
 
 // add puts the session into the store, with its streamed upload if it had one.

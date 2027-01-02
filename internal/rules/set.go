@@ -9,9 +9,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/Prateeks16/trafficmcp/internal/hosts"
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/hosts"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/redact"
 )
 
 // Set is the ordered list of all rules. It is safe for concurrent use: the proxy
@@ -49,11 +49,11 @@ func (s *Set) check(r *Rule) error {
 		return err
 	}
 	if r.By == Agent && s.Reserved(&url.URL{Host: r.Match.Host}) {
-		return wrong("match.host", "this is the address of trafficmcp itself")
+		return wrong("match.host", "this is the address of sentreq itself")
 	}
 	if r.By == Agent && r.Actions.MapRemote != "" {
 		if target, err := parseRemote(r.Actions.MapRemote); err != nil || s.Reserved(target) {
-			return wrong("actions.map_remote", "this is the address of trafficmcp itself")
+			return wrong("actions.map_remote", "this is the address of sentreq itself")
 		}
 	}
 	return nil
@@ -79,7 +79,7 @@ func (s *Set) Mask() *redact.Redactor { return s.mask }
 
 // Match returns the rules for a request, from top to bottom. The first one that
 // answers it is the last one in the list. Those of agents never match a request
-// to trafficmcp itself.
+// to sentreq itself.
 func (s *Set) Match(r Request) []*Active {
 	var found []*Active
 	for _, rule := range s.current.Load().active {

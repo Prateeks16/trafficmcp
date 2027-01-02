@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"trafficmcp/bench/internal/kit"
+	"sentreq/bench/internal/kit"
 )
 
 func main() {

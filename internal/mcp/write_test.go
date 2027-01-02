@@ -15,13 +15,13 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
-	"github.com/Prateeks16/trafficmcp/internal/ca"
-	"github.com/Prateeks16/trafficmcp/internal/engine"
-	"github.com/Prateeks16/trafficmcp/internal/mcp"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/breakpoints"
+	"github.com/Prateeks16/sentreq/internal/ca"
+	"github.com/Prateeks16/sentreq/internal/engine"
+	"github.com/Prateeks16/sentreq/internal/mcp"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // This file attacks the tools that change traffic, as an agent could that
@@ -248,7 +248,7 @@ func TestAgentLoop(t *testing.T) {
 		t.Errorf("mock_endpoint: %s", made)
 	}
 	again := l.must("replay", map[string]any{"id": id})
-	for _, want := range []string{"status 200 OK", "a rule of trafficmcp gave it (mock)", "This is a replay of request 1", `{"ok":true}`} {
+	for _, want := range []string{"status 200 OK", "a rule of sentreq gave it (mock)", "This is a replay of request 1", `{"ok":true}`} {
 		if !strings.Contains(again, want) {
 			t.Errorf("replay lacks %q:\n%s", want, again)
 		}
@@ -372,7 +372,7 @@ func TestReplayOfOddSessions(t *testing.T) {
 		"marked as http":         {Method: "GET", URL: "http://a.test/", WebSocket: &store.WebSocket{}},
 		"file":                   {Method: "GET", URL: "file:///etc/passwd"},
 		"no host":                {Method: "GET", URL: "http:opaque"},
-		"trafficmcp itself":      {Method: "POST", URL: l.other + "/api/rules"},
+		"sentreq itself":         {Method: "POST", URL: l.other + "/api/rules"},
 		"by another name":        {Method: "POST", URL: "http://localhost:" + strings.Split(other, ":")[1] + "/api/rules"},
 		"TRACE":                  {Method: "TRACE", URL: "http://a.test/"},
 		"incomplete body":        {Method: "POST", URL: "http://a.test/", RequestBody: []byte("a"), RequestSize: 9},

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"trafficmcp/bench/internal/kit"
+	"sentreq/bench/internal/kit"
 )
 
 // maxRefused is what the stock service's owners tolerate in one sync.

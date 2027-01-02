@@ -18,19 +18,19 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Prateeks16/trafficmcp/internal/api"
-	"github.com/Prateeks16/trafficmcp/internal/breakpoints"
-	"github.com/Prateeks16/trafficmcp/internal/ca"
-	"github.com/Prateeks16/trafficmcp/internal/engine"
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/mcp"
-	"github.com/Prateeks16/trafficmcp/internal/modelapi"
-	"github.com/Prateeks16/trafficmcp/internal/network"
-	"github.com/Prateeks16/trafficmcp/internal/osint"
-	"github.com/Prateeks16/trafficmcp/internal/redact"
-	"github.com/Prateeks16/trafficmcp/internal/rules"
-	"github.com/Prateeks16/trafficmcp/internal/shell"
-	"github.com/Prateeks16/trafficmcp/internal/store"
+	"github.com/Prateeks16/sentreq/internal/api"
+	"github.com/Prateeks16/sentreq/internal/breakpoints"
+	"github.com/Prateeks16/sentreq/internal/ca"
+	"github.com/Prateeks16/sentreq/internal/engine"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/mcp"
+	"github.com/Prateeks16/sentreq/internal/modelapi"
+	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/osint"
+	"github.com/Prateeks16/sentreq/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/rules"
+	"github.com/Prateeks16/sentreq/internal/shell"
+	"github.com/Prateeks16/sentreq/internal/store"
 )
 
 // settings are the flags that the commands with a proxy have in common.
@@ -55,7 +55,7 @@ type settings struct {
 func (s *settings) register(flags *flag.FlagSet) {
 	flags.StringVar(&s.listen, "listen", defaultListen, "`address` of the proxy, on this machine only")
 	flags.StringVar(&s.api, "api", defaultAPI, "`address` of the web UI, the API and the MCP server, on this machine only")
-	flags.BoolVar(&s.systemProxy, "system-proxy", false, "make browsers and other programs of this user use the proxy, until trafficmcp ends")
+	flags.BoolVar(&s.systemProxy, "system-proxy", false, "make browsers and other programs of this user use the proxy, until sentreq ends")
 	flags.BoolVar(&s.allowChanges, "allow-changes", false, "give agents tools that change traffic: mock and change responses, and send captured requests again")
 	s.registerCapture(flags)
 	s.registerPrices(flags)
@@ -89,7 +89,7 @@ func (s *settings) registerCapture(flags *flag.FlagSet) {
 
 // upstreamVariable is for the password of the upstream proxy. Everybody on this
 // machine can see the command line of a program, but not its variables.
-const upstreamVariable = "TRAFFICMCP_UPSTREAM"
+const upstreamVariable = "SENTREQ_UPSTREAM"
 
 // upstreamProxy returns the upstream proxy, or nil if the user wants none.
 func (s settings) upstreamProxy() (*url.URL, error) {
@@ -173,7 +173,7 @@ func setMemoryLimit(maxMemory int64) func() {
 	return func() { debug.SetMemoryLimit(previous) }
 }
 
-// capture is the part of trafficmcp that records: the proxy, and the store that
+// capture is the part of sentreq that records: the proxy, and the store that
 // it fills.
 type capture struct {
 	sessions           *store.Store
@@ -249,7 +249,7 @@ func newCapture(s settings) (result *capture, err error) {
 	}
 	if upstream != nil && engine.PointsTo(upstream, proxyListener.Addr()) {
 		proxyListener.Close()
-		return nil, fmt.Errorf("the upstream proxy is this trafficmcp itself, at %s", proxyListener.Addr())
+		return nil, fmt.Errorf("the upstream proxy is this sentreq itself, at %s", proxyListener.Addr())
 	}
 	return &capture{
 		sessions:           sessions,
@@ -269,7 +269,7 @@ func (c *capture) close() {
 	c.restoreMemoryLimit()
 }
 
-// app is a complete trafficmcp: the proxy, and one web server for the UI, the
+// app is a complete sentreq: the proxy, and one web server for the UI, the
 // API and MCP.
 type app struct {
 	*capture
@@ -366,17 +366,17 @@ func nextSteps(trusted bool, s settings, shellName string) string {
 
 	out.WriteString("\nNext steps:\n")
 	if !trusted {
-		step("HTTPS", "trafficmcp trust")
+		step("HTTPS", "sentreq trust")
 	}
-	command := "trafficmcp env"
+	command := "sentreq env"
 	if s.listen != defaultListen {
 		command += " -listen " + s.listen
 	}
 	step("Terminal", shell.Usage(shellName, command))
 	if !s.systemProxy {
-		step("Browsers", "trafficmcp start -system-proxy")
+		step("Browsers", "sentreq start -system-proxy")
 	}
-	step("MCP client", "let it run \"trafficmcp mcp\", or connect it to http://"+s.api+"/mcp")
+	step("MCP client", "let it run \"sentreq mcp\", or connect it to http://"+s.api+"/mcp")
 	out.WriteString("\n")
 	return out.String()
 }

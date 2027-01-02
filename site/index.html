@@ -1,9 +1,9 @@
-{{template "head" .}}<title>trafficmcp · Show your coding agent why the request failed</title>
+{{template "head" .}}<title>sentreq · Show your coding agent why the request failed</title>
 <meta name="description" content="A free HTTP and HTTPS debugging proxy. You and your coding agent see what your program really sent. For Windows, macOS and Linux.">
-<meta property="og:title" content="trafficmcp">
+<meta property="og:title" content="sentreq">
 <meta property="og:description" content="Show your coding agent why the request failed. A free HTTP and HTTPS debugging proxy.">
-<meta property="og:image" content="https://prateeks16.github.io/trafficmcp/compare-light.png">
-<link rel="canonical" href="https://prateeks16.github.io/trafficmcp/">
+<meta property="og:image" content="https://prateeks16.github.io/sentreq/compare-light.png">
+<link rel="canonical" href="https://prateeks16.github.io/sentreq/">
 </head>
 <body>
 {{template "top" .}}
@@ -11,20 +11,22 @@
 
 <section class="hero">
   <h1>Show your coding agent why the request failed</h1>
-  <p class="lead">Your agent reads your code, but it can't see what your program sent. trafficmcp records the HTTP and HTTPS requests that go through it, and shows them to both of you.</p>
+  <p class="lead">Your agent reads your code, but it can't see what your program sent. sentreq records the HTTP and HTTPS requests that go through it, and shows them to both of you.</p>
 
   <div class="install" id="install">
     <div role="tablist" aria-label="How to install">
       <button role="tab" id="tab-brew" aria-controls="with-brew" aria-selected="true">Homebrew</button>
       <button role="tab" id="tab-scoop" aria-controls="with-scoop" aria-selected="false" tabindex="-1">Scoop</button>
+      <button role="tab" id="tab-npm" aria-controls="with-npm" aria-selected="false" tabindex="-1">npm</button>
       <button role="tab" id="tab-go" aria-controls="with-go" aria-selected="false" tabindex="-1">Go</button>
     </div>
-    <div role="tabpanel" id="with-brew" aria-labelledby="tab-brew"><pre><code>brew install prateeks16/tap/trafficmcp</code></pre></div>
+    <div role="tabpanel" id="with-brew" aria-labelledby="tab-brew"><pre><code>brew install prateeks16/tap/sentreq</code></pre></div>
     <div role="tabpanel" id="with-scoop" aria-labelledby="tab-scoop"><pre><code>scoop bucket add prateeks16 https://github.com/Prateeks16/scoop-bucket
-scoop install prateeks16/trafficmcp</code></pre></div>
-    <div role="tabpanel" id="with-go" aria-labelledby="tab-go"><pre><code>go install github.com/Prateeks16/trafficmcp/cmd/trafficmcp@latest</code></pre></div>
+scoop install prateeks16/sentreq</code></pre></div>
+    <div role="tabpanel" id="with-npm" aria-labelledby="tab-npm"><pre><code>npm install -g sentreq</code></pre></div>
+    <div role="tabpanel" id="with-go" aria-labelledby="tab-go"><pre><code>go install github.com/Prateeks16/sentreq/cmd/sentreq@latest</code></pre></div>
   </div>
-  <p class="quiet">Free, no account. Or <a href="https://github.com/Prateeks16/trafficmcp/releases/latest">download it</a> for Windows, macOS or Linux.</p>
+  <p class="quiet">Free, no account. Or <a href="https://github.com/Prateeks16/sentreq/releases/latest">download it</a> for Windows, macOS or Linux.</p>
 </section>
 
 <figure class="shot">
@@ -32,14 +34,14 @@ scoop install prateeks16/trafficmcp</code></pre></div>
     <source media="(prefers-color-scheme: dark)" srcset="compare-dark.png">
     <img src="compare-light.png" alt="The web UI with a failed order beside one that worked. Only what differs is in view: the status, and quantity as a text instead of a number.">
   </picture>
-  <figcaption>A failed order beside one that worked. <a href="https://github.com/Prateeks16/trafficmcp/releases/download/v0.1.0/trafficmcp-0.1.0-launch.mp4">Watch it in 21 seconds</a>.</figcaption>
+  <figcaption>A failed order beside one that worked. <a href="https://github.com/Prateeks16/sentreq/releases/download/v0.2.0/sentreq-launch.mp4">Watch it in 21 seconds</a>.</figcaption>
 </figure>
 
 <section class="answer">
   <div>
     <h2>The cause, not the whole log</h2>
     <p>Give your agent a request that failed and one that worked. It gets only what differs, so the answer is short. Here the program sent the quantity as a text.</p>
-    <p>Passwords and keys that trafficmcp recognizes are masked. The agent still learns whether two of them are the same.</p>
+    <p>Passwords and keys that sentreq recognizes are masked. The agent still learns whether two of them are the same.</p>
   </div>
   <pre><code>Status: <b>422 Unprocessable Entity</b> -&gt; 201 Created
 Request body: 78B, application/json -&gt; 76B, application/json
@@ -51,9 +53,9 @@ Masked, and the same in both:
 <section>
   <h2>Try it in a minute</h2>
   <ol class="steps">
-    <li><p>Connect Claude Code, Codex and Cursor, and restart them.</p><pre><code>trafficmcp mcp install</code></pre></li>
-    <li><p>Send two orders to a made-up shop. One of them fails.</p><pre><code>trafficmcp example</code></pre></li>
-    <li><p>Ask your agent.</p><pre><code>Use trafficmcp to find out why the last order failed.</code></pre></li>
+    <li><p>Connect Claude Code, Codex and Cursor, and restart them.</p><pre><code>sentreq mcp install</code></pre></li>
+    <li><p>Send two orders to a made-up shop. One of them fails.</p><pre><code>sentreq example</code></pre></li>
+    <li><p>Ask your agent.</p><pre><code>Use sentreq to find out why the last order failed.</code></pre></li>
   </ol>
   <p>The example needs no certificate. For your own program, see <a href="guide/#get-your-traffic-into-the-proxy">how to get its traffic into the proxy</a>.</p>
 </section>
@@ -65,7 +67,7 @@ Masked, and the same in both:
     <div><dt><a href="guide/#rules">Changes answers on the way</a></dt><dd>Mock, block, delay or redirect a request, and see what your program does.</dd></div>
     <div><dt><a href="guide/#breakpoints">Holds a request</a></dt><dd>Edit a request or its answer before it goes on.</dd></div>
     <div><dt><a href="guide/#slow-networks">Slows the network down</a></dt><dd>3G, offline, or your own numbers.</dd></div>
-    <div><dt><a href="guide/#one-command-trafficmcp-record">Records one command</a></dt><dd>Keep the requests of a test that failed in CI.</dd></div>
+    <div><dt><a href="guide/#one-command-sentreq-record">Records one command</a></dt><dd>Keep the requests of a test that failed in CI.</dd></div>
     <div><dt><a href="guide/#har-and-saz-files">Reads and writes HAR</a></dt><dd>Exchange captures with browsers and Fiddler.</dd></div>
   </dl>
 </section>
@@ -78,7 +80,7 @@ Masked, and the same in both:
     <li><b>Captures are gone when it ends.</b> Files that you export stay.</li>
     <li><b>Masking is no lock.</b> It cannot find every secret, and an agent that can run commands can go around it. Use test accounts where you can.</li>
   </ul>
-  <p><a href="https://github.com/Prateeks16/trafficmcp#is-it-safe">All the details, how to check a download, and how to remove everything</a></p>
+  <p><a href="https://github.com/Prateeks16/sentreq#is-it-safe">All the details, how to check a download, and how to remove everything</a></p>
 </section>
 
 </main>

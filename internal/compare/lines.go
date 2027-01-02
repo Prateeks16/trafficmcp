@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/redact"
+	"github.com/Prateeks16/sentreq/internal/redact"
 )
 
 // Line is a line of two texts, as in the output of diff.

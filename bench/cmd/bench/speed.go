@@ -18,19 +18,19 @@ import (
 	"sync/atomic"
 	"time"
 
-	"trafficmcp/bench/internal/kit"
+	"sentreq/bench/internal/kit"
 )
 
-// speedCommand measures what trafficmcp adds: latency and throughput against
+// speedCommand measures what sentreq adds: latency and throughput against
 // the mock API with and without the proxy, then one large Hopper transfer
-// with and without it, while watching trafficmcp's memory.
+// with and without it, while watching sentreq's memory.
 func speedCommand(root string, args []string) error {
 	flags := flag.NewFlagSet("speed", flag.ExitOnError)
 	dur := flags.Duration("duration", 8*time.Second, "length of each load phase")
 	workers := flags.Int("c", 8, "requests in flight at once")
 	size := flags.String("transfer", "1GB", "size of the Hopper transfer (0 to skip)")
-	maxMemory := flags.String("max-memory", "256MB", "trafficmcp's -max-memory for the run")
-	tmcp := flags.String("trafficmcp", "", "trafficmcp program (default: build it from this repository)")
+	maxMemory := flags.String("max-memory", "256MB", "sentreq's -max-memory for the run")
+	tmcp := flags.String("sentreq", "", "sentreq program (default: build it from this repository)")
 	out := flags.String("out", filepath.Join(root, "results", "speed"), "folder for the summary and raw samples")
 	flags.Parse(args)
 
@@ -45,14 +45,14 @@ func speedCommand(root string, args []string) error {
 	}
 	program := *tmcp
 	if program == "" {
-		program = filepath.Join(root, ".cache", exe("trafficmcp"))
-		fmt.Println("building trafficmcp ...")
-		if err := goBuild(filepath.Dir(root), program, "./cmd/trafficmcp"); err != nil {
+		program = filepath.Join(root, ".cache", exe("sentreq"))
+		fmt.Println("building sentreq ...")
+		if err := goBuild(filepath.Dir(root), program, "./cmd/sentreq"); err != nil {
 			return err
 		}
 	}
 
-	proxy, err := startTrafficmcpArgs(program, filepath.Join(dir, "trafficmcp.log"), "-max-memory", *maxMemory)
+	proxy, err := startSentreqArgs(program, filepath.Join(dir, "sentreq.log"), "-max-memory", *maxMemory)
 	if err != nil {
 		return err
 	}
@@ -65,8 +65,8 @@ func speedCommand(root string, args []string) error {
 
 	var report strings.Builder
 	fmt.Fprintf(&report, "# Proxy speed, %s\n\n", time.Now().Format("2 Jan 2006 15:04"))
-	fmt.Fprintf(&report, "trafficmcp with -max-memory %s. Load: %d requests in flight for %s per phase, against the API Pulse mock API on this machine. Times are per request.\n\n", *maxMemory, *workers, *dur)
-	report.WriteString("| Endpoint | Route | Requests/s | p50 | p90 | p99 | Errors | trafficmcp memory, peak |\n")
+	fmt.Fprintf(&report, "sentreq with -max-memory %s. Load: %d requests in flight for %s per phase, against the API Pulse mock API on this machine. Times are per request.\n\n", *maxMemory, *workers, *dur)
+	report.WriteString("| Endpoint | Route | Requests/s | p50 | p90 | p99 | Errors | sentreq memory, peak |\n")
 	report.WriteString("|---|---|---:|---:|---:|---:|---:|---:|\n")
 
 	samples, err := os.Create(filepath.Join(dir, "samples.csv"))
@@ -78,9 +78,9 @@ func speedCommand(root string, args []string) error {
 	w.Write([]string{"endpoint", "route", "latency_us", "status"})
 
 	for _, ep := range []struct{ name, path string }{{"small JSON", "/fast"}, {"100 KB JSON", "/big?kb=100"}} {
-		for _, route := range []string{"direct", "trafficmcp"} {
+		for _, route := range []string{"direct", "sentreq"} {
 			viaProxy := ""
-			if route == "trafficmcp" {
+			if route == "sentreq" {
 				viaProxy = proxy.proxyURL
 			}
 			watch.reset()
@@ -90,7 +90,7 @@ func speedCommand(root string, args []string) error {
 				w.Write([]string{ep.name, route, strconv.FormatInt(s.latency.Microseconds(), 10), strconv.Itoa(s.status)})
 			}
 			peak := "-"
-			if route == "trafficmcp" {
+			if route == "sentreq" {
 				peak = mib(watch.peak())
 			}
 			fmt.Fprintf(&report, "| %s | %s | %.0f | %s | %s | %s | %d | %s |\n", ep.name, route,
@@ -100,7 +100,7 @@ func speedCommand(root string, args []string) error {
 	w.Flush()
 
 	if transferBytes > 0 {
-		work, err := os.MkdirTemp("", "trafficmcp-bench-speed-")
+		work, err := os.MkdirTemp("", "sentreq-bench-speed-")
 		if err != nil {
 			return err
 		}
@@ -110,11 +110,11 @@ func speedCommand(root string, args []string) error {
 		}
 		hopper := kit.StartHopper(work)
 		defer hopper.Stop()
-		// A fresh trafficmcp, so its memory shows the transfer and not the
+		// A fresh sentreq, so its memory shows the transfer and not the
 		// sessions kept from the load phases.
 		watch.stop()
 		proxy.stop()
-		proxy, err = startTrafficmcpArgs(program, filepath.Join(dir, "trafficmcp-transfer.log"), "-max-memory", *maxMemory)
+		proxy, err = startSentreqArgs(program, filepath.Join(dir, "sentreq-transfer.log"), "-max-memory", *maxMemory)
 		if err != nil {
 			return err
 		}
@@ -122,10 +122,10 @@ func speedCommand(root string, args []string) error {
 		watch = watchRSS(proxy.cmd.Process.Pid)
 		defer watch.stop()
 		fmt.Fprintf(&report, "\nOne %s file sent through Hopper (sender and receiver both on this machine):\n\n", humanBytes(transferBytes))
-		report.WriteString("| Route | Time | Throughput | trafficmcp memory, peak | Bytes arrived |\n|---|---:|---:|---:|---|\n")
-		for _, route := range []string{"direct", "trafficmcp"} {
+		report.WriteString("| Route | Time | Throughput | sentreq memory, peak | Bytes arrived |\n|---|---:|---:|---:|---|\n")
+		for _, route := range []string{"direct", "sentreq"} {
 			viaProxy := ""
-			if route == "trafficmcp" {
+			if route == "sentreq" {
 				viaProxy = proxy.proxyURL
 			}
 			watch.reset()
@@ -138,14 +138,14 @@ func speedCommand(root string, args []string) error {
 				arrived = fmt.Sprintf("%d of %d", got, transferBytes)
 			}
 			peak := "-"
-			if route == "trafficmcp" {
+			if route == "sentreq" {
 				peak = mib(watch.peak())
 			}
 			fmt.Fprintf(&report, "| %s | %.1f s | %.0f MB/s | %s | %s |\n", route, elapsed.Seconds(),
 				float64(got)/1e6/elapsed.Seconds(), peak, arrived)
 		}
 	}
-	fmt.Fprintf(&report, "\nRaw latencies: samples.csv. trafficmcp's log: trafficmcp.log.\n")
+	fmt.Fprintf(&report, "\nRaw latencies: samples.csv. sentreq's log: sentreq.log.\n")
 	if err := os.WriteFile(filepath.Join(dir, "speed.md"), []byte(report.String()), 0o644); err != nil {
 		return err
 	}

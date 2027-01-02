@@ -8,9 +8,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/Prateeks16/trafficmcp/internal/loopback"
-	"github.com/Prateeks16/trafficmcp/internal/osint"
-	"github.com/Prateeks16/trafficmcp/internal/shell"
+	"github.com/Prateeks16/sentreq/internal/loopback"
+	"github.com/Prateeks16/sentreq/internal/osint"
+	"github.com/Prateeks16/sentreq/internal/shell"
 )
 
 // env prints the commands that make the programs in a terminal use the proxy
@@ -26,7 +26,7 @@ func env(args []string) error {
 	if _, port, err := net.SplitHostPort(*listen); err != nil || port == "" || !loopback.IsLoopback(*listen) {
 		return fmt.Errorf("-listen: %q is not a loopback address with a port, such as %s", *listen, defaultListen)
 	}
-	command := strings.Join(append([]string{"trafficmcp env"}, args...), " ")
+	command := strings.Join(append([]string{"sentreq env"}, args...), " ")
 	if *unset {
 		return printText(shell.Unset(*shellName, command, proxyVars(*listen, "", "")))
 	}
