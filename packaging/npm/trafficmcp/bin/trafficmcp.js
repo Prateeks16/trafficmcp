@@ -5,7 +5,7 @@
 
 const { spawn } = require('node:child_process');
 
-const name = `trafficmcp-${process.platform}-${process.arch}`;
+const name = `@prateeks16/trafficmcp-${process.platform}-${process.arch}`;
 let program;
 try {
   program = require.resolve(`${name}/bin/trafficmcp${process.platform === 'win32' ? '.exe' : ''}`);

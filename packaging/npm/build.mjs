@@ -40,8 +40,9 @@ for (const [os, goos] of [['win32', 'windows'], ['darwin', 'darwin'], ['linux', 
     const sum = createHash('sha256').update(readFileSync(archive)).digest('hex');
     if (sum !== sums.get(file)) throw new Error(`${file} does not match checksums.txt`);
 
-    const name = `trafficmcp-${os}-${cpu}`;
-    const folder = join(out, name);
+    // In a scope, because npm takes many new packages with similar names for spam.
+    const name = `@prateeks16/trafficmcp-${os}-${cpu}`;
+    const folder = join(out, `trafficmcp-${os}-${cpu}`);
     const bin = join(folder, 'bin');
     mkdirSync(bin, { recursive: true });
     const program = windows ? 'trafficmcp.exe' : 'trafficmcp';

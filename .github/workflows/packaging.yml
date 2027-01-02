@@ -145,7 +145,7 @@ jobs:
       - name: Run it with npx
         run: |
           system=$(node -p 'process.platform + "-" + process.arch')
-          run() { npx --yes --package="file:$(echo ./trafficmcp-"$system"-*.tgz)" --package="file:$(echo ./trafficmcp-[0-9]*.tgz)" -- trafficmcp "$@"; }
+          run() { npx --yes --package="file:$(echo ./prateeks16-trafficmcp-"$system"-*.tgz)" --package="file:$(echo ./trafficmcp-[0-9]*.tgz)" -- trafficmcp "$@"; }
           run version
           # An agent has to get the npx command, and not a path in the cache.
           mkdir -p "$HOME/.cursor"
@@ -157,7 +157,7 @@ jobs:
       - name: Stop it with a signal for the launcher only
         if: runner.os != 'Windows'
         run: |
-          npm install --prefix installed ./trafficmcp-"$(node -p 'process.platform + "-" + process.arch')"-*.tgz ./trafficmcp-[0-9]*.tgz
+          npm install --prefix installed ./prateeks16-trafficmcp-"$(node -p 'process.platform + "-" + process.arch')"-*.tgz ./trafficmcp-[0-9]*.tgz
           cat > stop.mjs <<'EOF'
           import { spawn } from 'node:child_process';
           const launcher = spawn('installed/node_modules/.bin/trafficmcp', ['start'], { stdio: ['ignore', 'pipe', 'pipe'] });

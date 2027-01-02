@@ -46,7 +46,7 @@ For Scoop, download the `windows-manifests` artifact of the release run, copy `s
 For npm, download the `npm-packages` artifact of the release run. It has one package for each system and the launcher, which goes last:
 
 ```sh
-for file in trafficmcp-*-*64-*.tgz trafficmcp-[0-9]*.tgz; do npm publish "$file" --access public; done
+for file in prateeks16-trafficmcp-*.tgz trafficmcp-[0-9]*.tgz; do npm publish "$file" --access public; done
 ```
 
 The `windows-manifests` artifact also has the Winget manifests. They can go to `microsoft/winget-pkgs` once the downloads are public.

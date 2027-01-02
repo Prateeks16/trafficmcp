@@ -337,10 +337,10 @@ func read(t *testing.T, path string) string {
 // npx keeps the program in a cache, so agents get the command instead.
 func TestPackageCache(t *testing.T) {
 	for path, want := range map[string]bool{
-		"/home/me/.npm/_npx/1a2b/node_modules/trafficmcp-linux-x64/bin/trafficmcp":       true,
-		"/home/me/.cache/pnpm/dlx-123/node_modules/trafficmcp-linux-x64/bin/trafficmcp":  true,
-		"/tmp/bunx-1000-trafficmcp@latest/node_modules/trafficmcp-linux-x64/bin/traffic": true,
-		"/usr/lib/node_modules/trafficmcp/node_modules/trafficmcp-linux-x64/bin/traffic": false,
+		"/home/me/.npm/_npx/1a2b/node_modules/@prateeks16/trafficmcp-linux-x64/bin/trafficmcp":       true,
+		"/home/me/.cache/pnpm/dlx-123/node_modules/@prateeks16/trafficmcp-linux-x64/bin/trafficmcp":  true,
+		"/tmp/bunx-1000-trafficmcp@latest/node_modules/@prateeks16/trafficmcp-linux-x64/bin/traffic": true,
+		"/usr/lib/node_modules/trafficmcp/node_modules/@prateeks16/trafficmcp-linux-x64/bin/traffic": false,
 		"/home/dlxfan/bin/trafficmcp": false,
 	} {
 		if got := fromPackageCache(path); got != want {
