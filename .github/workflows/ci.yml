@@ -72,6 +72,40 @@ jobs:
           name: node-test-har
           path: node-test.har
 
+  action:
+    # The action of this repository, with the latest release.
+    if: github.event_name != 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: ./
+        with:
+          run: node --test cmd/trafficmcp/testdata/record.test.mjs
+          local: true
+          har: action.har
+      - name: Check that the request is in the HAR
+        shell: bash
+        run: jq -e '.log.entries | length == 1' action.har
+      - name: A failed command has to fail the step
+        id: failing
+        continue-on-error: true
+        uses: ./
+        with:
+          run: exit 3
+      - if: steps.failing.outcome != 'failure'
+        run: exit 1
+
   windows:
     if: github.event_name != 'workflow_dispatch'
     runs-on: windows-latest

@@ -1,0 +1,6 @@
+# trafficmcp
+
+> A free HTTP and HTTPS debugging proxy for one machine, with a web UI and an MCP server. Coding agents use it to read, compare and wait for the requests that a program really sent.
+
+- [Guide](https://prateeks16.github.io/trafficmcp/guide.md): all commands, the MCP tools, rules, and known limits
+- [Source code](https://github.com/Prateeks16/trafficmcp)

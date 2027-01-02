@@ -70,7 +70,22 @@ The exit code is that of the command, so a failed test still fails the CI job. F
 | 127 | the command was not found |
 | 128 + n | signal n ended the command (Linux and macOS) |
 
-In GitHub Actions, keep the file with `actions/upload-artifact` and `if: always()`. The `record` job in [ci.yml](.github/workflows/ci.yml) is an example.
+#### In GitHub Actions
+
+The action of this repository downloads trafficmcp, records your commands, and lists the failed requests in the summary of the job. The step fails if the commands fail:
+
+```yaml
+- uses: Prateeks16/trafficmcp@v0.1.3
+  with:
+    run: npm test
+- uses: actions/upload-artifact@v7
+  if: always()
+  with:
+    name: requests
+    path: trafficmcp.har
+```
+
+Set `local: true` to record requests to `localhost` too, `har` for another file, and `version` for a fixed version of trafficmcp. It runs on Linux, macOS and Windows. Everybody who can read the repository can download such a file, and [masking cannot find every secret](#secrets).
 
 ### Browsers: `trafficmcp trust` and `-system-proxy`
 

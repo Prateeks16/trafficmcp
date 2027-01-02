@@ -6,7 +6,7 @@ trafficmcp is a free HTTP and HTTPS debugging proxy. It runs on your own machine
 
 ![The web UI: an overview of the traffic, a failed order, its differences from one that worked, and a call to a language model](.github/images/demo.gif)
 
-[Watch the launch video](https://github.com/Prateeks16/trafficmcp/releases/download/v0.1.0/trafficmcp-0.1.0-launch.mp4) (21 seconds, with sound).
+[Website and guide](https://prateeks16.github.io/trafficmcp/) · [Watch the launch video](https://github.com/Prateeks16/trafficmcp/releases/download/v0.1.0/trafficmcp-0.1.0-launch.mp4) (21 seconds, with sound).
 
 ## What an agent sees
 
@@ -47,7 +47,7 @@ This is a part of the real answer. You see the same in the web UI:
 - [MCP tools](GUIDE.md#tools) to list, search, read, compare and wait for requests
 - [Secrets](GUIDE.md#secrets) masked for agents and in exported files
 - Agents can change traffic only if you [allow it](GUIDE.md#let-agents-change-traffic)
-- [`trafficmcp record`](GUIDE.md#one-command-trafficmcp-record) saves the requests of one command, also in CI
+- [`trafficmcp record`](GUIDE.md#one-command-trafficmcp-record) saves the requests of one command, also [in GitHub Actions](GUIDE.md#in-github-actions)
 - [HAR and SAZ files](GUIDE.md#har-and-saz-files), to share captures with browsers and Fiddler
 
 It runs on Windows, macOS and Linux. Support for Android phones is experimental. Version 0.1 is the first release, so read the [known limits](GUIDE.md#known-limits), and please [report](https://github.com/Prateeks16/trafficmcp/issues) what does not work.

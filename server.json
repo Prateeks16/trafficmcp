@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Prateeks16/trafficmcp",
+  "title": "trafficmcp",
+  "description": "See, search and compare the HTTP(S) requests that your program really sent.",
+  "websiteUrl": "https://prateeks16.github.io/trafficmcp/",
+  "repository": {
+    "url": "https://github.com/Prateeks16/trafficmcp",
+    "source": "github"
+  },
+  "version": "0.1.3",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "trafficmcp",
+      "version": "0.1.3",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }]
+    }
+  ]
+}

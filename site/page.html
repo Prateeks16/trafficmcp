@@ -1,0 +1,17 @@
+{{template "head" .}}<title>{{.Title}} · trafficmcp</title>
+<meta name="description" content="{{.Description}}">
+</head>
+<body>
+{{template "top" .}}
+<div class="docs">
+  <details class="toc" open>
+    <summary>On this page</summary>
+    <ul>{{range .Headings}}
+      <li><a href="#{{.ID}}">{{.Text}}</a></li>{{end}}
+    </ul>
+  </details>
+  <main id="main" class="prose">
+{{.Body}}
+  </main>
+</div>
+{{template "bottom" .}}

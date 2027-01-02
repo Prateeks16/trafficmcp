@@ -85,6 +85,8 @@ jobs:
             printf 'Replace "%s" with the release date (YYYY-MM-DD) in CHANGELOG.md.\n' "$date" >&2
             exit 1
           fi
+          # The entry of the MCP registry names the npm package with its version.
+          jq -e --arg version "$version" '.version == $version and .packages[0].version == $version' server.json
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod

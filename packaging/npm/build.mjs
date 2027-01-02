@@ -69,6 +69,7 @@ cpSync(join(here, 'trafficmcp'), main, { recursive: true });
 cpSync(join(here, '..', '..', 'LICENSE'), join(main, 'LICENSE'));
 writePackage(main, {
   name: 'trafficmcp',
+  mcpName: 'io.github.Prateeks16/trafficmcp', // as in server.json, for the MCP registry
   description: 'HTTP and HTTPS debugging proxy for you and your coding agent',
   keywords: ['proxy', 'debugging', 'http', 'https', 'mcp', 'mitm', 'har'],
   ...common,

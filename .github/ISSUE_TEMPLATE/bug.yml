@@ -1,0 +1,31 @@
+name: Something does not work
+description: A bug, or a place where you got stuck
+body:
+  - type: markdown
+    attributes:
+      value: Remove passwords, tokens and private addresses first. This page is public. For a security problem, [report it in private](https://github.com/Prateeks16/trafficmcp/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what happened?
+      description: The command, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: What does "trafficmcp version" print?
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: The program or agent that used it, if any
+      placeholder: Claude Code, curl, a Node.js app

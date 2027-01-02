@@ -1,0 +1,92 @@
+name: trafficmcp
+description: Record the HTTP and HTTPS requests of a command, such as your tests, and see which ones failed.
+author: Prateeks16
+branding:
+  icon: activity
+  color: gray-dark
+inputs:
+  run:
+    description: The commands to record, as Bash runs them.
+    required: true
+  har:
+    description: The HAR file for the requests. Recognized secrets are masked in it.
+    default: trafficmcp.har
+  local:
+    description: Set it to true to record requests to localhost too.
+    default: 'false'
+  version:
+    description: The version of trafficmcp, such as 0.1.2.
+    default: latest
+outputs:
+  har:
+    description: The path of the HAR file, for example for actions/upload-artifact.
+    value: ${{ inputs.har }}
+runs:
+  using: composite
+  steps:
+    - name: Download trafficmcp
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        releases=https://github.com/Prateeks16/trafficmcp/releases
+        if [ "$VERSION" = latest ]; then
+          from=$releases/latest/download
+        else
+          from=$releases/download/v${VERSION#v}
+        fi
+        case $RUNNER_OS in Windows) os=windows ;; macOS) os=darwin ;; *) os=linux ;; esac
+        case $RUNNER_ARCH in ARM64) arch=arm64 ;; *) arch=amd64 ;; esac
+
+        folder=$(mktemp -d)
+        cd "$folder"
+        get() { curl -fsSL --retry 3 -o "$1" "$from/$1"; }
+        get checksums.txt
+        line=$(grep -E "_${os}_${arch}\.(zip|tar\.gz)$" checksums.txt)
+        file=${line##* }
+        get "$file"
+        if command -v sha256sum > /dev/null; then
+          sha256sum -c - <<< "$line"
+        else
+          shasum -a 256 -c - <<< "$line"
+        fi
+        if [ "$os" = windows ]; then
+          "$SYSTEMROOT/System32/tar.exe" -xf "$file"
+          cygpath -w "$folder" >> "$GITHUB_PATH"
+        else
+          tar -xzf "$file"
+          echo "$folder" >> "$GITHUB_PATH"
+        fi
+    - name: Record
+      shell: bash
+      env:
+        COMMANDS: ${{ inputs.run }}
+        HAR: ${{ inputs.har }}
+        LOCAL: ${{ inputs.local }}
+      run: |
+        script=$(mktemp)
+        printf '%s\n' "$COMMANDS" > "$script"
+        bash=$BASH
+        if [ "$RUNNER_OS" = Windows ]; then
+          bash=$(cygpath -w "$BASH")
+          script=$(cygpath -m "$script")
+        fi
+        flags=(-har "$HAR")
+        if [ "$LOCAL" = true ]; then flags+=(-local); fi
+        code=0
+        trafficmcp record "${flags[@]}" -- "$bash" -eo pipefail "$script" || code=$?
+
+        if [ -f "$HAR" ]; then
+          # A URL can have characters that mean something in Markdown.
+          jq -r '
+            def cell: tostring | .[0:200] | gsub("[\\r\\n]"; " ") | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub("\\|"; "&#124;") | gsub("`"; "&#96;");
+            [.log.entries[] | select(.response.status >= 400 or .response.status == 0)] as $failed
+            | "### trafficmcp: \(.log.entries | length) requests, \($failed | length) failed",
+              if ($failed | length) > 0 then
+                "", "| Status | Method | Address |", "| --- | --- | --- |",
+                ($failed[:50][] | "| \(if .response.status == 0 then "no answer" else .response.status end) | \(.request.method | cell) | <code>\(.request.url | cell)</code> |")
+              else empty end,
+              if ($failed | length) > 50 then "", "The HAR file has the others." else empty end
+          ' "$HAR" >> "$GITHUB_STEP_SUMMARY" || echo 'Could not write the summary.'
+        fi
+        exit "$code"

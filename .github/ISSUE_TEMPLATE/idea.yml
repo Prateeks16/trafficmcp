@@ -1,0 +1,14 @@
+name: An idea
+description: Something that trafficmcp should do
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: A real case helps more than a finished solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could trafficmcp help?

@@ -1,0 +1,36 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="{{.Root}}icon.svg">
+<link rel="stylesheet" href="{{.Root}}site.css">
+<link rel="preload" href="{{.Root}}fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+{{end}}
+
+{{define "top"}}
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <a class="name" href="{{.Root}}"><img src="{{.Root}}icon.svg" alt="" width="22" height="22"> trafficmcp</a>
+  <nav>
+    <a href="{{.Root}}guide/">Guide</a>
+    <a href="{{.Root}}changelog/">Changelog</a>
+    <a href="https://github.com/Prateeks16/trafficmcp">GitHub</a>
+  </nav>
+</header>
+{{end}}
+
+{{define "bottom"}}
+<footer>
+  <p>trafficmcp is free and open source, under the MIT license.</p>
+  <nav>
+    <a href="https://github.com/Prateeks16/trafficmcp/releases">Releases</a>
+    <a href="https://github.com/Prateeks16/trafficmcp/issues">Report a problem</a>
+    <a href="https://github.com/Prateeks16/trafficmcp/blob/main/SECURITY.md">Security</a>
+  </nav>
+</footer>
+<script src="{{.Root}}site.js"></script>
+</body>
+</html>
+{{end}}
