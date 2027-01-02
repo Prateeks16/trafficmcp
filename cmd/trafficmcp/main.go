@@ -1,5 +1,6 @@
 // Command trafficmcp is an HTTP(S) debugging proxy for coding agents.
 //
+// "trafficmcp example" shows a new user what this is for.
 // "trafficmcp start" runs the proxy, the web UI, the API and the MCP server,
 // until Ctrl-C.
 // "trafficmcp mcp" is what an agent starts: an MCP server on stdin and stdout.
@@ -40,6 +41,7 @@ const (
 )
 
 const usage = `Usage:
+  trafficmcp example   try it: find out why a made-up order fails
   trafficmcp start     run the proxy and the web UI
   trafficmcp mcp       run the MCP server for an agent, and the proxy if needed
   trafficmcp mcp install    add trafficmcp to Claude Code, Codex and Cursor
@@ -87,6 +89,8 @@ func main() {
 
 	var err error
 	switch command, args := os.Args[1], os.Args[2:]; command {
+	case "example":
+		err = example(ctx, args, os.Stdout)
 	case "start":
 		err = start(ctx, args)
 	case "mcp":

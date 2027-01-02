@@ -28,6 +28,10 @@ archives:
         info:
           mtime: "{{ .CommitDate }}"
           mode: 0644
+      - src: GUIDE.md
+        info:
+          mtime: "{{ .CommitDate }}"
+          mode: 0644
       - src: LICENSE
         info:
           mtime: "{{ .CommitDate }}"
@@ -37,6 +41,10 @@ archives:
         info:
           mtime: "{{ .CommitDate }}"
           mode: 0644
+
+# The workflow publishes it, once GitHub has the proof of origin.
+release:
+  draft: true
 
 checksum:
   name_template: checksums.txt

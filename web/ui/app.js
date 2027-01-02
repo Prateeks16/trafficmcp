@@ -545,7 +545,9 @@ function showCount() {
   byID('empty').hidden = shown > 0;
   byID('empty-text').textContent = total > 0
     ? `No request ${scope ? `of ${scopeText(scope)} ` : ''}matches this filter. Press Esc to show all requests.`
-    : 'Nothing captured yet. Send the traffic of a program through the proxy. ' +
+    : 'Nothing captured yet. To try it with a made-up shop, run "trafficmcp example' +
+      (location.host === '127.0.0.1:8889' || location.host === 'localhost:8889' ? '' : ` -api ${location.host}`) + '" in a terminal. ' +
+      'Or send the traffic of a program through the proxy. ' +
       'Its address is in the terminal where trafficmcp runs; by default it is 127.0.0.1:8888, as in:';
   byID('empty-example').hidden = total > 0;
 }

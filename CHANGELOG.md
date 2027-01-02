@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.2 - 2027-01-02
+
+### Added
+
+- **An example to start with.** `trafficmcp example` sends two orders to a made-up shop on your machine, one of which fails, and shows how you or your agent find out why. It needs no certificate.
+- **Homebrew and Scoop.** Install trafficmcp with one of them on macOS, Linux and Windows.
+- **Proof of origin.** GitHub confirms for each download that it was built from this repository. The README says how to check it, what trafficmcp does with your data, and how to remove everything.
+
+### Changed
+
+- The README is short now. The details are in GUIDE.md.
+
 ## 0.1.1 - 2027-01-02
 
 ### Added
@@ -36,4 +48,4 @@
 - **TLS passthrough.** Tunnel selected hosts without decryption. An optional fallback temporarily tunnels hosts after a rejected handshake when decryption has yet to succeed for that host.
 - **Packaging.** Windows, macOS and Linux archives and checksums, Debian and RPM packages, a Homebrew source formula, and Scoop and Winget manifests.
 
-The original header order is lost, WebSocket messages are not compressed on their way through, and rules do not apply to them. See [Known limits](https://github.com/Prateeks16/trafficmcp/blob/main/README.md#known-limits).
+The original header order is lost, WebSocket messages are not compressed on their way through, and rules do not apply to them. See [Known limits](https://github.com/Prateeks16/trafficmcp/blob/main/GUIDE.md#known-limits).
