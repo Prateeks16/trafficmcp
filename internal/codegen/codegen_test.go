@@ -19,10 +19,10 @@ func TestProgramsSendTheSame(t *testing.T) {
 		method, uri, body string
 		header            http.Header
 	}
-	var last got
+	received := make(chan got, 10)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
-		last = got{r.Method, r.RequestURI, string(data), r.Header}
+		received <- got{r.Method, r.RequestURI, string(data), r.Header}
 		w.Header().Set("Location", "/elsewhere") // which no program may follow
 		w.WriteHeader(302)
 		io.WriteString(w, "the answer")
@@ -61,11 +61,13 @@ func TestProgramsSendTheSame(t *testing.T) {
 			cmd := exec.Command(command[0], command[1:]...)
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "HTTP_PROXY=", "http_proxy=", "PYTHONIOENCODING=utf-8")
-			last = got{}
 			out, err := cmd.CombinedOutput()
 			if err != nil || !strings.Contains(string(out), "302") || !strings.Contains(string(out), "the answer") {
-				t.Errorf("%s, %s: %v\n%s\n%s", language, name, err, out, code)
-				continue
+				t.Fatalf("%s, %s: %v\n%s\n%s", language, name, err, out, code)
+			}
+			last := <-received
+			if len(received) > 0 {
+				t.Errorf("%s, %s: sent more than one request", language, name)
 			}
 			want := r.Body
 			if r.BodyFile != "" {

@@ -154,7 +154,7 @@ components: {securitySchemes: {dpop: {type: http, scheme: dpop}}}
 
 // A server can answer with anything, and a file can be written by anybody.
 // Nothing may end sentreq or keep it busy.
-func TestHostileInput(t *testing.T) {
+func TestHostileInputFast(t *testing.T) {
 	chain := "components:\n  schemas:\n"
 	for i := range 30 {
 		chain += fmt.Sprintf("    S%d: {allOf: [{$ref: '#/components/schemas/S%[2]d'}, {$ref: '#/components/schemas/S%[2]d'}]}\n", i, i+1)
