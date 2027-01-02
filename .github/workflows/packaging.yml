@@ -154,6 +154,24 @@ jobs:
           grep -q '"npx"' "$HOME/.cursor/mcp.json"
           # The exit code has to come through.
           if run nonsense; then exit 1; fi
+      - name: Stop it with a signal for the launcher only
+        if: runner.os != 'Windows'
+        run: |
+          npm install --prefix installed ./trafficmcp-"$(node -p 'process.platform + "-" + process.arch')"-*.tgz ./trafficmcp-[0-9]*.tgz
+          cat > stop.mjs <<'EOF'
+          import { spawn } from 'node:child_process';
+          const launcher = spawn('installed/node_modules/.bin/trafficmcp', ['start'], { stdio: ['ignore', 'pipe', 'pipe'] });
+          const late = setTimeout(() => { console.error('It did not stop.'); process.exit(1); }, 20000);
+          launcher.stdout.pipe(process.stdout);
+          launcher.stderr.pipe(process.stderr);
+          let stopping = false;
+          const stop = () => { if (!stopping) setTimeout(() => launcher.kill('SIGINT'), 1000); stopping = true; };
+          launcher.stdout.on('data', stop);
+          launcher.stderr.on('data', stop);
+          // The pipes close only when the program has ended too.
+          launcher.on('close', (code, signal) => { clearTimeout(late); console.log('stopped', code, signal); });
+          EOF
+          node stop.mjs
 
   homebrew:
     strategy:

@@ -17,8 +17,13 @@ try {
 }
 
 const child = spawn(program, process.argv.slice(2), { stdio: 'inherit' });
-// A terminal sends Ctrl-C to both. Wait for the program, which has to clean up.
-process.on('SIGINT', () => {});
+// A terminal sends Ctrl-C to both, and a second one can mean "stop at once". Without
+// a terminal, the signal is for this process only. Either way, wait for the program,
+// which has to clean up.
+const terminal = process.stdin.isTTY || process.stdout.isTTY || process.stderr.isTTY;
+process.on('SIGINT', () => {
+  if (!terminal) child.kill('SIGINT');
+});
 for (const signal of ['SIGTERM', 'SIGHUP']) {
   process.on(signal, () => child.kill(signal));
 }

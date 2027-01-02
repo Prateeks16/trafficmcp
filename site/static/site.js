@@ -31,20 +31,29 @@ if (tabs.length > 0) {
 const toc = document.querySelector('.toc');
 if (toc && matchMedia('(max-width: 900px)').matches) toc.open = false;
 
+// Screen readers say what happened.
+const said = document.createElement('p');
+said.setAttribute('role', 'status');
+said.className = 'skip';
+document.body.append(said);
+
 for (const pre of document.querySelectorAll('.install pre, .steps pre, .prose pre')) {
   if (!navigator.clipboard) break;
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'copy';
   button.textContent = 'Copy';
+  const command = pre.querySelector('code').textContent.trimEnd();
+  button.setAttribute('aria-label', `Copy ${command.split('\n')[0]}`);
   button.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(pre.querySelector('code').textContent.trimEnd());
+      await navigator.clipboard.writeText(command);
       button.textContent = 'Copied';
     } catch {
       button.textContent = 'Not copied';
     }
-    setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+    said.textContent = button.textContent;
+    setTimeout(() => { button.textContent = 'Copy'; said.textContent = ''; }, 1500);
   });
   const frame = document.createElement('div');
   frame.className = 'command';

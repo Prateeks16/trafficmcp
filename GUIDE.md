@@ -85,7 +85,7 @@ The action of this repository downloads trafficmcp, records your commands, and l
     path: trafficmcp.har
 ```
 
-Set `local: true` to record requests to `localhost` too, `har` for another file, and `version` for a fixed version of trafficmcp. It runs on Linux, macOS and Windows. Everybody who can read the repository can download such a file, and [masking cannot find every secret](#secrets).
+Set `local: true` to record requests to `localhost` too, and `har` for another file that ends in `.har`. The action downloads the version of trafficmcp that its tag names; `version` chooses another. It runs on Linux, macOS and Windows. Everybody who can read the repository can download such a file, and [masking cannot find every secret](#secrets).
 
 ### Browsers: `trafficmcp trust` and `-system-proxy`
 
