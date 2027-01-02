@@ -6,6 +6,8 @@ trafficmcp is a free HTTP and HTTPS debugging proxy. It runs on your own machine
 
 ![The web UI: an overview of the traffic, a failed order, its differences from one that worked, and a call to a language model](.github/images/demo.gif)
 
+[Watch the launch video](https://github.com/Prateeks16/trafficmcp/releases/download/v0.1.0/trafficmcp-0.1.0-launch.mp4) (21 seconds, with sound).
+
 ## What an agent sees
 
 An order failed with status 422, and the next one worked. The agent asks trafficmcp to compare the two, and the cause is one line: `quantity` was sent as text.
