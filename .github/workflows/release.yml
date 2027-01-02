@@ -105,6 +105,17 @@ jobs:
             dist/scoop/
             dist/winget/
           if-no-files-found: error
+      - name: Make the npm packages
+        run: |
+          node packaging/npm/build.mjs "$(jq -r .version dist/metadata.json)" dist npm-packages
+          mkdir npm
+          for folder in npm-packages/*/; do npm pack "./$folder" --pack-destination npm; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: npm/*.tgz
+          if-no-files-found: error
+          compression-level: 0
       # Lets everybody check with "gh attestation verify" that a download was
       # built here.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2

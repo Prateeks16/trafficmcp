@@ -21,7 +21,7 @@ func newFakeSetup(t *testing.T, programs ...string) (s *agentSetup, out *bytes.B
 	out, calls, answer = &bytes.Buffer{}, &[]string{}, map[string]string{}
 	home := t.TempDir()
 	s = &agentSetup{
-		exe: "/opt/my tools/trafficmcp", home: home, codexHome: home, out: out,
+		command: []string{"/opt/my tools/trafficmcp"}, home: home, codexHome: home, out: out,
 		lookPath: func(name string) (string, error) {
 			if slices.Contains(programs, name) {
 				return name, nil
@@ -103,7 +103,7 @@ func TestInstallCodex(t *testing.T) {
 
 func TestInstallCursor(t *testing.T) {
 	s, _, _, _ := newFakeSetup(t)
-	s.exe = `C:\my tools\trafficmcp.exe`
+	s.command = []string{`C:\my tools\trafficmcp.exe`}
 	path := filepath.Join(s.home, ".cursor", "mcp.json")
 	if err := s.setUp("install", []string{"cursor"}); err == nil {
 		t.Error("no error without the folder of Cursor")
@@ -119,7 +119,7 @@ func TestInstallCursor(t *testing.T) {
 		if err := json.Unmarshal([]byte(read(t, path)), &got); err != nil {
 			t.Fatal(err)
 		}
-		if entry := got.McpServers["trafficmcp"]; entry.Command != s.exe || !slices.Equal(entry.Args, []string{"mcp"}) {
+		if entry := got.McpServers["trafficmcp"]; entry.Command != s.command[0] || !slices.Equal(entry.Args, []string{"mcp"}) {
 			t.Errorf("from %q: %+v", before, got)
 		}
 	}
@@ -284,7 +284,7 @@ func TestInstallThroughCmdFile(t *testing.T) {
 	os.Mkdir(dir, 0o755)
 	write(t, filepath.Join(dir, "claude.cmd"), "@echo off\r\n:next\r\nif \"%~1\"==\"\" exit /b 0\r\necho [%~1]>>\"%~dp0args.txt\"\r\nshift /1\r\ngoto next\r\n")
 	s, _, _, _ := newFakeSetup(t)
-	s.exe = `C:\Program Files (x86)\a b\trafficmcp.exe`
+	s.command = []string{`C:\Program Files (x86)\a b\trafficmcp.exe`}
 	t.Setenv("PATH", dir+";"+os.Getenv("PATH"))
 	// Some terminals have this variable already, which would hide a problem. The
 	// first line lets the test restore it.
@@ -300,7 +300,7 @@ func TestInstallThroughCmdFile(t *testing.T) {
 	if err := s.setUp("install", []string{"claude"}); err != nil {
 		t.Fatal(err)
 	}
-	want := "[mcp]\r\n[add]\r\n[--scope]\r\n[user]\r\n[trafficmcp]\r\n[--]\r\n[" + s.exe + "]\r\n[mcp]\r\n"
+	want := "[mcp]\r\n[add]\r\n[--scope]\r\n[user]\r\n[trafficmcp]\r\n[--]\r\n[" + s.command[0] + "]\r\n[mcp]\r\n"
 	if got := read(t, filepath.Join(dir, "args.txt")); got != want {
 		t.Errorf("the file got %q, want %q", got, want)
 	}
@@ -308,7 +308,7 @@ func TestInstallThroughCmdFile(t *testing.T) {
 	// cmd.exe would change these paths, or run a part of them.
 	os.Remove(filepath.Join(dir, "args.txt"))
 	for _, exe := range []string{`C:\R&D\trafficmcp.exe`, `C:\a^b\trafficmcp.exe`, `C:\%OS%\trafficmcp.exe`} {
-		s.exe = exe
+		s.command = []string{exe}
 		if err := s.setUp("install", []string{"claude"}); err == nil || !strings.Contains(err.Error(), `"command"`) {
 			t.Errorf("%s: %v, want the entry to add by hand", exe, err)
 		}
@@ -332,4 +332,30 @@ func read(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(content)
+}
+
+// npx keeps the program in a cache, so agents get the command instead.
+func TestPackageCache(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/home/me/.npm/_npx/1a2b/node_modules/trafficmcp-linux-x64/bin/trafficmcp":       true,
+		"/home/me/.cache/pnpm/dlx-123/node_modules/trafficmcp-linux-x64/bin/trafficmcp":  true,
+		"/tmp/bunx-1000-trafficmcp@latest/node_modules/trafficmcp-linux-x64/bin/traffic": true,
+		"/usr/lib/node_modules/trafficmcp/node_modules/trafficmcp-linux-x64/bin/traffic": false,
+		"/home/dlxfan/bin/trafficmcp": false,
+	} {
+		if got := fromPackageCache(path); got != want {
+			t.Errorf("%s: %v, want %v", path, got, want)
+		}
+	}
+	s := agentSetup{command: npxCommand("windows")}
+	if got := s.entry(); got.Command != "cmd" || !slices.Equal(got.Args, []string{"/c", "npx", "-y", "trafficmcp", "mcp"}) {
+		t.Errorf("entry = %+v", got)
+	}
+	if got := s.entry(); len(got.Args) != 5 || len(s.command) != 5 {
+		t.Errorf("the entry changed the command: %q", s.command)
+	}
+	s.command = npxCommand("linux")
+	if got, want := strings.Join(s.addArgs("mcp", "add"), " "), "mcp add trafficmcp -- npx -y trafficmcp mcp"; got != want {
+		t.Errorf("arguments = %q, want %q", got, want)
+	}
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 - Unreleased
+
+### Added
+
+- **npx.** `npx trafficmcp` runs it without an installation, if you have Node.js. Agents that `npx trafficmcp mcp install` sets up start it through `npx` too.
+
 ## 0.1.2 - 2027-01-02
 
 ### Added

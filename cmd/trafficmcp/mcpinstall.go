@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -30,7 +31,7 @@ var errMissing = errors.New("not there")
 
 // agentSetup adds trafficmcp to the settings of coding agents, and removes it.
 type agentSetup struct {
-	exe       string // what the agents shall start
+	command   []string // what the agents shall start, without "mcp"
 	home      string
 	codexHome string // the folder with Codex's config.toml
 	dryRun    bool
@@ -71,13 +72,18 @@ func mcpSetup(ctx context.Context, action string, args []string) error {
 	if s.codexHome = os.Getenv("CODEX_HOME"); s.codexHome == "" {
 		s.codexHome = filepath.Join(s.home, ".codex")
 	}
-	if s.exe, err = os.Executable(); err != nil {
+	exe, err := os.Executable()
+	if err != nil {
 		return err
 	}
-	if action == "install" && strings.Contains(filepath.ToSlash(s.exe), "/go-build") {
+	if action == "install" && strings.Contains(filepath.ToSlash(exe), "/go-build") {
 		return errors.New(`"go run" deletes this program when it ends, so no agent could start it. Install it first, with "go install"`)
 	}
-	s.exe = stablePath(s.exe, s.lookPath)
+	if fromPackageCache(exe) {
+		s.command = npxCommand(runtime.GOOS)
+	} else {
+		s.command = []string{stablePath(exe, s.lookPath)}
+	}
 	s.run = func(path string, args ...string) (string, error) { return runAgent(ctx, s.home, path, args...) }
 	return s.setUp(action, flags.Args())
 }
@@ -136,6 +142,27 @@ func stablePath(exe string, lookPath func(string) (string, error)) string {
 	return linked
 }
 
+// fromPackageCache says that npx, or its like in pnpm and Bun, has put this
+// program into a folder that can be gone tomorrow.
+func fromPackageCache(exe string) bool {
+	for part := range strings.SplitSeq(filepath.ToSlash(exe), "/") {
+		if part == "_npx" || part == "dlx" || strings.HasPrefix(part, "dlx-") || strings.HasPrefix(part, "bunx-") {
+			return true
+		}
+	}
+	return false
+}
+
+// npxCommand lets npx find the program each time. On Windows, npx is a script,
+// which many agents can only start with cmd.exe.
+func npxCommand(goos string) []string {
+	command := []string{"npx", "-y", "trafficmcp"}
+	if goos == "windows" {
+		command = append([]string{"cmd", "/c"}, command...)
+	}
+	return command
+}
+
 // setUp installs or uninstalls for the named agents, or for all that it finds.
 // A problem with one of them does not stop the others.
 func (s *agentSetup) setUp(action string, names []string) error {
@@ -191,7 +218,15 @@ type mcpEntry struct {
 	Args    []string `json:"args"`
 }
 
-func (s *agentSetup) entry() mcpEntry { return mcpEntry{s.exe, []string{"mcp"}} }
+func (s *agentSetup) entry() mcpEntry {
+	return mcpEntry{s.command[0], append(slices.Clone(s.command[1:]), "mcp")}
+}
+
+// addArgs are the arguments for the command of an agent that adds our entry.
+func (s *agentSetup) addArgs(args ...string) []string {
+	args = append(args, mcpName, "--")
+	return append(append(args, s.command...), "mcp")
+}
 
 // Claude Code and Codex have commands of their own for this, which know best
 // where their settings are.
@@ -215,7 +250,7 @@ func (s *agentSetup) call(program string, args ...string) (string, error) {
 	// These mean something to cmd.exe, some of them even in quotes. It would pass
 	// on another path, or run a part of it.
 	if isScript(path) && strings.ContainsAny(strings.Join(args, ""), "&|<>^%\"") {
-		return "", fmt.Errorf("Windows cannot pass the path %s on to it, because of a special character. Move trafficmcp to another folder, or add this entry by hand:\n%s", s.exe, s.manualEntry())
+		return "", fmt.Errorf("Windows cannot pass the path %s on to it, because of a special character. Move trafficmcp to another folder, or add this entry by hand:\n%s", s.command[0], s.manualEntry())
 	}
 	if s.dryRun {
 		line := program
@@ -239,7 +274,7 @@ func (s *agentSetup) hasClaude() bool { return s.has("claude") }
 
 func (s *agentSetup) installClaude() error {
 	// The scope "user" counts for all projects.
-	output, err := s.call("claude", "mcp", "add", "--scope", "user", mcpName, "--", s.exe, "mcp")
+	output, err := s.call("claude", s.addArgs("mcp", "add", "--scope", "user")...)
 	if err == nil && s.dryRun {
 		fmt.Fprintln(s.out, "  That keeps an entry that is there already.")
 	}
@@ -284,7 +319,7 @@ func (s *agentSetup) installCodex() error {
 	} else if found {
 		return errExists
 	}
-	if _, err := s.call("codex", "mcp", "add", mcpName, "--", s.exe, "mcp"); err != nil {
+	if _, err := s.call("codex", s.addArgs("mcp", "add")...); err != nil {
 		return err
 	}
 	if s.dryRun {
