@@ -97,6 +97,7 @@ func (t *tools) detail(s store.Session) string {
 	if s.WebSocket != nil && s.WebSocket.CloseReason != "" {
 		head = append(head, "Closed because: "+t.mask(s).Text(s.WebSocket.CloseReason))
 	}
+	head = append(head, t.describeProblems(s)...)
 	head = append(head, "", "Request headers:")
 	head = append(head, headerLines(s.RequestHeader, t.mask(s))...)
 	if s.Status != 0 {

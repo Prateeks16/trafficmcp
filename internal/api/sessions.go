@@ -12,6 +12,7 @@ import (
 	"github.com/Prateeks16/sentreq/internal/breakpoints"
 	"github.com/Prateeks16/sentreq/internal/filter"
 	"github.com/Prateeks16/sentreq/internal/modelapi"
+	"github.com/Prateeks16/sentreq/internal/openapi"
 	"github.com/Prateeks16/sentreq/internal/store"
 	"github.com/Prateeks16/sentreq/internal/summary"
 )
@@ -31,6 +32,8 @@ type ui struct {
 	models *modelapi.Reader
 
 	network *networkAPI
+
+	describe *openapi.Description // or nil
 }
 
 func newUI(st *store.Store, rules *rulesAPI, paused *breakpoints.List, models *modelapi.Reader, network *networkAPI) *ui {
@@ -43,6 +46,7 @@ func (u *ui) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/sessions/{id}/body/{part}", u.serveRawBody)
 	mux.HandleFunc("GET /api/sessions/{id}/row", u.serveRow)
 	mux.HandleFunc("GET /api/sessions/{id}/curl", u.serveCurl)
+	mux.HandleFunc("GET /api/sessions/{id}/code/{language}", u.serveCode)
 	mux.HandleFunc("GET /api/sessions/{id}/messages", u.serveMessages)
 	mux.HandleFunc("GET /api/compare", u.serveCompare)
 	mux.HandleFunc("GET /api/stream", u.serveStream)

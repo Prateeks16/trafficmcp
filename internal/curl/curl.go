@@ -35,6 +35,19 @@ var handshake = map[string]bool{
 	"Upgrade": true, "Sec-Websocket-Key": true, "Sec-Websocket-Version": true, "Sec-Websocket-Extensions": true,
 }
 
+// Skips says that a program which sends the request again makes this header
+// itself.
+func Skips(name string) bool { return curlSetsThese[name] }
+
+// dots are parts of a path that many programs remove, also with %2e for a dot.
+var dots = regexp.MustCompile(`(?i)/(\.|%2e){1,2}(/|$)`)
+
+// HasDots says that a path has "." or ".." in it.
+func HasDots(address string) bool {
+	address, _, _ = strings.Cut(address, "?")
+	return dots.MatchString(address)
+}
+
 var compression = regexp.MustCompile(`(?i)\b(gzip|deflate|br|zstd)\b`)
 
 // Words returns the command in pieces: "curl <URL>", and then one option each.
@@ -42,6 +55,9 @@ func Words(r Request) []string {
 	words := []string{"curl " + shell.Quote(r.URL)}
 	if strings.ContainsAny(r.URL, "[]{}") {
 		words = append(words, "--globoff") // curl gives these characters a meaning
+	}
+	if HasDots(r.URL) {
+		words = append(words, "--path-as-is") // or it would make /b out of /a/../b
 	}
 	switch {
 	case r.Method == http.MethodHead:

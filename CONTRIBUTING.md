@@ -35,7 +35,7 @@ Keep [private vulnerability reporting](https://docs.github.com/en/code-security/
 After the release is public, render the formula into `Formula/sentreq.rb` in a checkout of `Prateeks16/homebrew-tap`. Use the release tag and the full commit ID it points to.
 
 ```sh
-tag=v0.2.0
+tag=v0.3.0
 sh packaging/homebrew/render-formula.sh "$tag" "$(git rev-parse "${tag}^{commit}")" ../homebrew-tap/Formula/sentreq.rb
 ```
 

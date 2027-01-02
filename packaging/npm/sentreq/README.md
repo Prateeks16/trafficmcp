@@ -6,7 +6,7 @@ See what your program really sent, and let your coding agent see it too. A free 
 npx sentreq example
 ```
 
-That sends two orders to a made-up shop, one of which fails, and shows how to find out why. To connect Claude Code, Codex and Cursor:
+That sends two orders to a made-up shop, one of which fails, and shows how to find out why. To connect Claude Code, Codex, Cursor and VS Code:
 
 ```sh
 npx sentreq mcp install

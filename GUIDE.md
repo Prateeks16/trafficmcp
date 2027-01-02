@@ -6,6 +6,7 @@ All parts of sentreq in detail. The [README](README.md) shows how to install it 
 - [Web UI](#web-ui)
 - [In the terminal: `sentreq changes`](#in-the-terminal-sentreq-changes)
 - [Model calls](#model-calls)
+- [API descriptions](#api-descriptions)
 - [Rules](#rules)
 - [Slow networks](#slow-networks)
 - [WebSocket](#websocket)
@@ -75,7 +76,7 @@ The exit code is that of the command, so a failed test still fails the CI job. F
 The action of this repository downloads sentreq, records your commands, and lists the failed requests in the summary of the job. The step fails if the commands fail:
 
 ```yaml
-- uses: Prateeks16/sentreq@v0.2.0
+- uses: Prateeks16/sentreq@v0.3.0
   with:
     run: npm test
 - uses: actions/upload-artifact@v7
@@ -156,7 +157,7 @@ With `-keep`, a normal exit leaves the proxy setting and reverse rule on the dev
 
 **Overview** answers "is anything broken?" for the last 5 minutes (or 15 minutes, an hour, or everything). The first line says how many requests there were, how many failed (any 4xx, 5xx or missing answer), and when the page last got something new. Requests appear by themselves; the round arrow (or `R`) loads them all again. Under it, failures are grouped by endpoint (`/users/41` and `/users/42` count as `/users/:id`); click a group to see its requests in the Log, with the newest one open. A timeline and a status bar show the traffic, and a host list shows requests, errors, p50 and p95 times per host; click a host to see only that one.
 
-**Log** shows every request in a table, and new ones as they happen. Select a row to see the request and its response side by side: headers, query, both bodies (JSON with line numbers, and parts that you can close) and timing. **Copy as curl** copies a command for a POSIX shell, such as bash or Git Bash, that repeats the request. For a binary, compressed or very large body, that command gets the body from sentreq, which has to be running then.
+**Log** shows every request in a table, and new ones as they happen. Select a row to see the request and its response side by side: headers, query, both bodies (JSON with line numbers, and parts that you can close) and timing. **Copy** copies what repeats the request: a curl command for a POSIX shell, such as bash or Git Bash, or a program in Python (with the package `requests`), JavaScript (with `fetch`, for Node.js) or Go. A binary, compressed or very large body does not fit in there. Then the curl command gets it from sentreq, which has to be running, and a program reads it from a file and says where to download that.
 
 **Edit and send** opens the selected request in a form: change the method, the address, the headers or the body, and press **Send** (or Ctrl+Enter). **New request** (or `N`) starts with an empty form. The request goes through the proxy like any other, so rules apply to it, and it is captured with the mark `sent`. Then the new response opens, and beside it the tab **Answer of #12** has the old one. Redirects are not followed. A binary or incomplete body stays as it was captured, unless you replace it with a text. **Cancel** stops waiting for the answer. Requests to sentreq itself are refused.
 
@@ -236,6 +237,38 @@ sentreq start -prices prices.json
 The other fields are `cache_write`, `cache_write_long` (for the cache that lasts longer), `tiers` (a factor for each service tier, such as `{"batch": 0.5}`), and `above` (other prices for the whole call if its input has more than `tokens`: `{"tokens": 200000, "input": 3, "output": 9}`). The entry replaces the old one as a whole. A cost from this file says that it is at your price.
 
 Model calls have [limits](#known-limits).
+
+## API descriptions
+
+Many APIs come with a description in the [OpenAPI](https://www.openapis.org) format, often a file called `openapi.yaml`. With it, sentreq can say what is wrong with a request, even if you have no similar one that worked:
+
+```sh
+sentreq start -openapi openapi.yaml
+```
+
+The details of a request then begin with what breaks the description:
+
+```
+Breaks the API description in 2 places (openapi.yaml, POST /orders)
+  Request body quantity must be a whole number, but is text
+  Request header X-Api-Key is missing
+```
+
+An agent sees the same in `get_request`. It can also pick the file itself, without the flag: ask it to "check the last order against openapi.yaml", and it uses the tool `check_request`.
+
+**What is compared:** the path and the method, parameters in the path, query, headers and cookies, whether there are credentials, the type and the fields of the body, and of the response also the status and the headers. A body has to be JSON or a URL-encoded form, also with names such as `items[0][price]`. Others are only compared by their type.
+
+**Which requests:** those to the `servers` in the file, and those to this machine, for a server that you develop. Add others with `-openapi-hosts staging.example.com,*.test.example.com`. If an agent names the file itself, the host does not matter.
+
+Good to know:
+
+- It reads OpenAPI 3.0 and later versions of 3, in YAML or JSON. Convert Swagger 2.0 first, for example with `npx swagger2openapi`. A description in several files has to become one, for example with `npx @redocly/cli bundle`.
+- When you change the file, the next look at a request uses the new one.
+- A message names the field and what belongs there, but not the value that was sent. For agents, a masked value itself is not judged, as the answer could give it away. All else is.
+- Where sentreq cannot be certain, it reports nothing: for a regular expression that Go cannot read, `unevaluatedProperties`, and a schema that contains itself without end. Dates with no time zone are accepted, because many servers send them.
+- Very large bodies are checked only in part, and the details say so.
+- A break is a difference between the request and the description. The description can be the one that is wrong.
+- Fields that the description does not mention are fine, unless it forbids them. Query parameters that it does not mention are listed, because they are often a typing mistake.
 
 ## Rules
 
@@ -412,14 +445,14 @@ sentreq is an [MCP](https://modelcontextprotocol.io) server, in two forms:
 sentreq mcp install
 ```
 
-This adds the stdio form to Claude Code (for all of your projects), Codex and Cursor, as far as they are on this machine. Restart the ones that are running.
+This adds the stdio form to Claude Code (for all of your projects), Codex, Cursor and VS Code with GitHub Copilot, as far as they are on this machine. Restart the ones that are running.
 
-- To choose, name them: `sentreq mcp install claude cursor`.
+- To choose, name them: `sentreq mcp install claude vscode`. The others are `codex` and `cursor`.
 - `-dry-run` shows what would change, and changes nothing: `sentreq mcp install -dry-run`.
 - An entry that is there already stays as it is, even if its flags differ.
 - `sentreq mcp uninstall` removes the entries again.
 
-For Claude Code and Codex, it runs their own `mcp add` command, and also lets Codex wait long enough for `wait_for_request`. For Cursor, it edits `~/.cursor/mcp.json`. The entries have the full path of the program, so run `uninstall` and `install` again if you move it.
+For Claude Code and Codex, it runs their own `mcp add` command, and also lets Codex wait long enough for `wait_for_request`. For Cursor, it edits `~/.cursor/mcp.json`, and for VS Code `~/.copilot/mcp-config.json`, which Copilot CLI reads too. The entries have the full path of the program, so run `uninstall` and `install` again if you move it.
 
 ### By hand
 
@@ -474,7 +507,8 @@ The agent sees nothing until the program it works on uses the proxy. In the term
 | `search` | requests that contain a text, also in WebSocket messages, with a snippet |
 | `changes_since` | what is new since the last call |
 | `wait_for_request` | the next request that matches, as soon as it has finished |
-| `export_curl` | a `curl` command that repeats a request |
+| `check_request` | what in a request and its response breaks the [OpenAPI description](#api-descriptions) of the API |
+| `export_curl` | a `curl` command that repeats a request, or a program in Python, JavaScript or Go |
 | `export_har` | the path and entry count of a masked HAR saved locally, or of a SAZ if the path ends in `.saz` |
 
 Most tools take a filter, in the same language as the [web UI](#web-ui).

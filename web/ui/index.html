@@ -407,13 +407,24 @@
         </section>
 
         <section id="detail" class="detail" aria-label="Selected request" hidden>
-          <ul id="detail-notes" class="detail-notes" hidden></ul>
+          <div class="detail-top">
+            <ul id="detail-notes" class="detail-notes" hidden></ul>
+            <section id="detail-check" class="detail-check" aria-label="API description" tabindex="0" hidden></section>
+          </div>
           <section id="request-side" class="half" aria-label="Request">
             <header class="half-head">
               <p id="detail-title" class="detail-title"></p>
               <button id="mock-this" class="button" type="button" title="Make a rule that answers this request in the same way">Mock this</button>
               <button id="edit-send" class="button" type="button" title="Change this request and send it">Edit and send</button>
-              <button id="copy-curl" class="button primary" type="button">Copy as curl</button>
+              <span class="copy-as">
+                <select id="copy-language" aria-label="Copy the request as">
+                  <option value="curl">curl</option>
+                  <option value="python">Python</option>
+                  <option value="javascript">JavaScript</option>
+                  <option value="go">Go</option>
+                </select>
+                <button id="copy-code" class="button primary" type="button">Copy</button>
+              </span>
             </header>
             <p id="copy-message" class="note" role="status" hidden></p>
             <div class="tabs" role="tablist" aria-label="Parts of the request">

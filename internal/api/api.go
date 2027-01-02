@@ -22,6 +22,7 @@
 //	GET /api/sessions/{id}/body/{part}?raw=1       a body as it was captured;
 //	                                               part is request or response
 //	GET /api/sessions/{id}/curl                    a curl command that repeats it
+//	GET /api/sessions/{id}/code/{language}         the same in python, javascript or go
 //	GET /api/sessions/{id}/messages?after=N        the messages of a WebSocket
 //	                                               connection after number N
 //	GET /api/compare?a=ID&b=ID                     what two sessions have in common
@@ -81,6 +82,7 @@ import (
 	"github.com/Prateeks16/sentreq/internal/loopback"
 	"github.com/Prateeks16/sentreq/internal/modelapi"
 	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/openapi"
 	"github.com/Prateeks16/sentreq/internal/redact"
 	"github.com/Prateeks16/sentreq/internal/rules"
 	"github.com/Prateeks16/sentreq/internal/store"
@@ -109,6 +111,9 @@ type Options struct {
 	Models *modelapi.Reader // decodes calls to language models
 
 	Network *network.Network // the simulated one
+
+	// Description is the OpenAPI file to compare requests with, or nil.
+	Description *openapi.Description
 }
 
 // NewServer returns the server for the API and the web UI.
@@ -145,7 +150,9 @@ func newHandler(opts Options) http.Handler {
 	mux.HandleFunc("GET /api/requests/{id}", func(w http.ResponseWriter, r *http.Request) {
 		serveRequest(w, r, st)
 	})
-	newUI(st, ruleAPI, opts.Breakpoints, opts.Models, networkAPI).register(mux)
+	page := newUI(st, ruleAPI, opts.Breakpoints, opts.Models, networkAPI)
+	page.describe = opts.Description
+	page.register(mux)
 	ruleAPI.register(mux)
 	(&sendAPI{store: st, set: opts.Rules, send: opts.Send}).register(mux)
 	(&pausedAPI{list: opts.Breakpoints, set: opts.Rules}).register(mux)

@@ -17,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Prateeks16/sentreq/internal/modelapi"
+	"github.com/Prateeks16/sentreq/internal/openapi"
 	"github.com/Prateeks16/sentreq/internal/redact"
 	"github.com/Prateeks16/sentreq/internal/rules"
 	"github.com/Prateeks16/sentreq/internal/store"
@@ -49,6 +50,9 @@ type Options struct {
 
 	Models *modelapi.Reader // decodes calls to language models
 
+	// Description is the OpenAPI file to compare requests with, or nil.
+	Description *openapi.Description
+
 	// AllowChanges adds the tools that change traffic, see write.go. They need
 	// the rules, and a function that sends a request through the proxy and
 	// returns the ID of the new session.
@@ -62,7 +66,9 @@ type tools struct {
 	source   Source
 	redactor *redact.Redactor
 	models   *modelapi.Reader
-	setup    string // how to get traffic into the proxy
+	describe *openapi.Description
+	files    openapi.Files // those that agents name
+	setup    string        // how to get traffic into the proxy
 
 	// These two are only for the tools that change traffic.
 	rules  *rules.Set
@@ -77,6 +83,7 @@ func NewServer(opts Options) *mcp.Server {
 	}
 	t := &tools{
 		models:   opts.Models,
+		describe: opts.Description,
 		source:   opts.Source,
 		redactor: opts.Redactor,
 		rules:    opts.Rules,
@@ -150,8 +157,11 @@ func (t *tools) register(server *mcp.Server) {
 	add(server, "wait_for_request",
 		"Waits until a new request that matches the filter has finished, or a WebSocket connection has opened, and returns it like get_request. To catch a request that an action causes, take the cursor from changes_since before the action and pass it as since. Says so if nothing came in time. "+filterHelp,
 		t.waitForRequest)
+	add(server, "check_request",
+		"Compares a captured request and its response with the OpenAPI description of the API, and lists what breaks it: fields of a wrong type, missing parameters, headers or credentials, values that are not allowed. Use it when a request fails and no similar one worked. Pass the path of the description, which is often in the project, such as openapi.yaml. Usually under 1,000 characters.",
+		t.checkRequest)
 	add(server, "export_curl",
-		"Returns a curl command that repeats a captured request, for a POSIX shell such as bash. Usually under 1,000 characters. Masked secrets are listed, to be filled in by the user.",
+		"Returns a curl command that repeats a captured request, for a POSIX shell such as bash, or code that does the same in Python, JavaScript or Go. Usually under 1,000 characters. Masked secrets are listed, to be filled in by the user.",
 		t.exportCurl)
 	no := false // it does not contact the internet
 	addTool(server, "export_har", "Writes a masked HAR file, or a SAZ file for Fiddler, and returns its path and entry count. "+filterHelp, mcp.ToolAnnotations{OpenWorldHint: &no}, t.exportHAR)

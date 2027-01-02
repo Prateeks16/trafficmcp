@@ -1,7 +1,7 @@
 // The pane that shows everything about the selected request: the request on the
 // left and its response on the right, both in view at once.
 
-import { loadCurl, loadDetail } from './api.js';
+import { loadCode, loadDetail } from './api.js';
 import { bodyView } from './body.js';
 import { element, formatDuration, formatSize, methodClass, ruleMarks, statusClass, statusPhrase, statusText } from './dom.js';
 import { addMessages, follow, messagesView } from './messages.js';
@@ -18,7 +18,13 @@ export class Detail {
     this.badges = pane.querySelector('#badges');
     this.message = pane.querySelector('#copy-message');
     this.notes = pane.querySelector('#detail-notes');
-    this.copyButton = pane.querySelector('#copy-curl');
+    this.check = pane.querySelector('#detail-check');
+    this.copyAs = pane.querySelector('.copy-as');
+    this.copyButton = pane.querySelector('#copy-code');
+    this.language = pane.querySelector('#copy-language');
+    this.language.value = localStorage.getItem('sentreq.copy') ?? 'curl';
+    if (!this.language.value) this.language.value = 'curl';
+    this.language.addEventListener('change', () => localStorage.setItem('sentreq.copy', this.language.value));
     this.mockButton = pane.querySelector('#mock-this');
     this.editButton = pane.querySelector('#edit-send');
     this.id = null;
@@ -41,7 +47,7 @@ export class Detail {
       timing: timingView,
     });
 
-    this.copyButton.addEventListener('click', () => this.copyCurl());
+    this.copyButton.addEventListener('click', () => this.copyCode());
     for (const [button, action] of [[this.mockButton, onMock], [this.editButton, onEdit]]) {
       button.addEventListener('click', async () => {
         try {
@@ -83,10 +89,11 @@ export class Detail {
       this.title.textContent = `Request ${id}`;
       this.title.title = '';
       this.badges.replaceChildren();
-      this.copyButton.hidden = true;
+      this.copyAs.hidden = true;
       this.mockButton.hidden = true;
       this.editButton.hidden = true;
       this.notes.hidden = true;
+      this.check.hidden = true;
       this.pane.hidden = false;
       this.request.showNote(element('p', 'note warning', error.message));
       this.response.showNote();
@@ -129,12 +136,15 @@ export class Detail {
   render() {
     const { data } = this;
     const tunnel = Boolean(data.tunnel_reason);
-    this.copyButton.hidden = tunnel;
+    this.copyAs.hidden = tunnel;
     this.mockButton.hidden = tunnel || Boolean(data.websocket) || data.method === 'CONNECT';
     this.editButton.hidden = this.mockButton.hidden;
     const notes = notesOf(data);
     this.notes.hidden = notes.length === 0;
     this.notes.replaceChildren(...notes.map((text) => element('li', '', text)));
+    this.check.hidden = !data.check;
+    this.check.classList.toggle('broken', Boolean(data.check?.error || data.check?.problems.length));
+    this.check.replaceChildren(...(data.check ? checkView(data.check) : []));
     this.title.title = `${data.method} ${data.url}`;
     this.title.replaceChildren(
       element('span', `method ${methodClass(data.method)}`, data.method), ` ${data.url}`,
@@ -207,16 +217,16 @@ export class Detail {
     this.response.panel.focus();
   }
 
-  async copyCurl() {
+  async copyCode() {
     const { id, data } = this;
     if (!data) return;
     try {
-      await navigator.clipboard.writeText(await loadCurl(id));
+      await navigator.clipboard.writeText(await loadCode(id, this.language.value));
       this.copyButton.textContent = 'Copied';
-      setTimeout(() => { this.copyButton.textContent = 'Copy as curl'; }, 1500);
+      setTimeout(() => { this.copyButton.textContent = 'Copy'; }, 1500);
       const { body } = data.request;
       if (id === this.id && body.captured < body.size) {
-        this.say('The command sends only the part of the body that was captured.');
+        this.say('The copy sends only the part of the body that was captured.');
       }
     } catch (error) {
       if (id === this.id) this.say(`Not copied: ${error.message}`);
@@ -393,6 +403,25 @@ export function notesOf(data) {
     notes.push(`The client asked for ${data.asked_url}. ${/request|both/.test(data.edited) ? 'The address was changed on the way.' : 'A rule sent it to another server.'}`);
   }
   return notes;
+}
+
+// checkView lists what in the exchange breaks the OpenAPI description.
+export function checkView(check) {
+  if (check.error) return [element('p', '', `The API description cannot be read: ${check.error}`)];
+  const { problems, more = 0, notes = [] } = check;
+  const count = problems.length + more;
+  const about = check.operation ? `${check.file}, ${check.operation}` : check.file;
+  const heading = count === 0 ? 'Fits the API description' : `Breaks the API description in ${count === 1 ? '1 place' : `${count} places`}`;
+  return [
+    element('p', '', [element('strong', '', heading), ` (${about})`]),
+    ...(count ? [element('ul', '', [
+      ...problems.map(({ half, where, text }) => element('li', '', [
+        half === 'request' ? 'Request ' : 'Response ', element('code', '', where), ` ${text}`,
+      ])),
+      ...(more ? [element('li', '', `and ${more} more`)] : []),
+    ])] : []),
+    ...notes.map((text) => element('p', 'hint', text)),
+  ];
 }
 
 // originalView shows the answer to the request that this one repeats, to compare.

@@ -62,8 +62,11 @@ export async function loadMessages(id, after, signal) {
   return (await get(`/api/sessions/${id}/messages?after=${after}`, signal)).json();
 }
 
-export async function loadCurl(id) {
-  return (await (await get(`/api/sessions/${id}/curl`)).text()).trimEnd();
+// loadCode gets a command or a program that repeats a request. The language is
+// curl, python, javascript or go.
+export async function loadCode(id, language) {
+  const path = language === 'curl' ? 'curl' : `code/${language}`;
+  return (await (await get(`/api/sessions/${id}/${path}`)).text()).trimEnd();
 }
 
 export function rawBodyAddress(id, part) {

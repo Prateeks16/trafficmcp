@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Prateeks16/sentreq/internal/body"
+	"github.com/Prateeks16/sentreq/internal/openapi"
 	"github.com/Prateeks16/sentreq/internal/store"
 )
 
@@ -30,6 +31,7 @@ type detailJSON struct {
 
 	WebSocket *webSocketJSON `json:"websocket,omitempty"`
 	ModelCall *modelJSON     `json:"model_call,omitempty"` // only for a call to a language model
+	Check     *checkJSON     `json:"check,omitempty"`      // what an OpenAPI description says about it
 
 	rulesJSON
 }
@@ -64,7 +66,52 @@ func (u *ui) serveDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	detail := newDetail(s)
 	detail.ModelCall = u.newModelJSON(s)
+	detail.Check = u.newCheckJSON(s)
 	writeJSON(w, detail)
+}
+
+// checkJSON compares one session with the OpenAPI description of the user.
+type checkJSON struct {
+	File      string        `json:"file"`
+	Error     string        `json:"error,omitempty"` // why the file cannot be read
+	Operation string        `json:"operation,omitempty"`
+	Problems  []problemJSON `json:"problems"`
+	More      int           `json:"more,omitempty"`
+	Notes     []string      `json:"notes,omitempty"`
+}
+
+type problemJSON struct {
+	Half  string `json:"half"` // request or response
+	Where string `json:"where"`
+	Text  string `json:"text"`
+}
+
+// newCheckJSON returns nil if there is no description, or none for this address.
+func (u *ui) newCheckJSON(s store.Session) *checkJSON {
+	if u.describe == nil || s.TunnelReason != "" {
+		return nil
+	}
+	out := &checkJSON{File: u.describe.Name(), Problems: []problemJSON{}}
+	result, err := u.describe.Check(openapi.ExchangeOf(s, func(request bool) (body.Body, bool) {
+		size, decoded := s.ResponseSize, s.ResponseDecoded
+		if request {
+			size, decoded = s.RequestSize, s.RequestDecoded
+		}
+		raw, err := s.ReadBody(request, -1)
+		return body.Decode(raw, s.BodyHeaders(request)), err == nil && (decoded || int64(len(raw)) >= size)
+	}))
+	if err != nil {
+		out.Error = err.Error()
+		return out
+	}
+	if result == nil {
+		return nil
+	}
+	out.Operation, out.More, out.Notes = result.Operation, result.More, result.Notes
+	for _, problem := range result.Problems {
+		out.Problems = append(out.Problems, problemJSON(problem))
+	}
+	return out
 }
 
 func newDetail(s store.Session) detailJSON {

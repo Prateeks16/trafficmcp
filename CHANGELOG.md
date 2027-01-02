@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 - 2027-01-02
+
+### Added
+
+- **API descriptions.** `sentreq start -openapi openapi.yaml` compares requests and responses with an OpenAPI file, and shows what breaks it: a field of the wrong type, a missing header, a value that is not allowed. You need no similar request that worked. Agents have the tool `check_request` for it, and can name the file themselves.
+- **VS Code.** `sentreq mcp install` also sets up GitHub Copilot in VS Code, and Copilot CLI with it.
+- **Copy as code.** Copy a request as a program in Python, JavaScript or Go, besides curl. Agents get it from `export_curl`.
+
 ## 0.2.0 - 2027-01-02
 
 ### Changed

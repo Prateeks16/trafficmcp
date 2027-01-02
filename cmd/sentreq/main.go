@@ -302,6 +302,9 @@ func printIgnored(out io.Writer, s settings) {
 	if s.allowChanges {
 		fmt.Fprintln(out, "-allow-changes has no effect here. Whether agents can change traffic depends on how that sentreq was started.")
 	}
+	if s.openapi != "" {
+		fmt.Fprintln(out, "-openapi has no effect here. Stop that sentreq, and start it with this flag, or let the agent pass the file to check_request.")
+	}
 	if s.prices != "" {
 		fmt.Fprintln(out, "-prices has no effect here. Stop that sentreq, and start it with this flag.")
 	}

@@ -34,10 +34,13 @@ type agentSetup struct {
 	command   []string // what the agents shall start, without "mcp"
 	home      string
 	codexHome string // the folder with Codex's config.toml
-	dryRun    bool
-	out       io.Writer
-	lookPath  func(name string) (string, error)
-	run       func(path string, args ...string) (output string, err error)
+
+	copilotHome string // the folder with the mcp-config.json of GitHub Copilot
+
+	dryRun   bool
+	out      io.Writer
+	lookPath func(name string) (string, error)
+	run      func(path string, args ...string) (output string, err error)
 }
 
 // An agentClient is one coding agent that we can set up.
@@ -52,6 +55,7 @@ var agentClients = []agentClient{
 	{"claude", "Claude Code", (*agentSetup).hasClaude, (*agentSetup).installClaude, (*agentSetup).uninstallClaude},
 	{"codex", "Codex", (*agentSetup).hasCodex, (*agentSetup).installCodex, (*agentSetup).uninstallCodex},
 	{"cursor", "Cursor", (*agentSetup).hasCursor, (*agentSetup).installCursor, (*agentSetup).uninstallCursor},
+	{"vscode", "VS Code (GitHub Copilot)", (*agentSetup).hasCopilot, (*agentSetup).installCopilot, (*agentSetup).uninstallCopilot},
 }
 
 // mcpSetup is "sentreq mcp install" and "sentreq mcp uninstall".
@@ -60,7 +64,7 @@ func mcpSetup(ctx context.Context, action string, args []string) error {
 	flags := flag.NewFlagSet("mcp "+action, flag.ExitOnError)
 	flags.BoolVar(&s.dryRun, "dry-run", false, "show what would change, and change nothing")
 	flags.Usage = func() {
-		fmt.Fprintf(flags.Output(), "Usage: sentreq mcp %s [-dry-run] [claude] [codex] [cursor]\nWithout a name, it is for all of these agents that are on this machine.\n", action)
+		fmt.Fprintf(flags.Output(), "Usage: sentreq mcp %s [-dry-run] [claude] [codex] [cursor] [vscode]\nWithout a name, it is for all of these agents that are on this machine.\n", action)
 		flags.PrintDefaults()
 	}
 	flags.Parse(args)
@@ -71,6 +75,9 @@ func mcpSetup(ctx context.Context, action string, args []string) error {
 	}
 	if s.codexHome = os.Getenv("CODEX_HOME"); s.codexHome == "" {
 		s.codexHome = filepath.Join(s.home, ".codex")
+	}
+	if s.copilotHome = os.Getenv("COPILOT_HOME"); s.copilotHome == "" {
+		s.copilotHome = filepath.Join(s.home, ".copilot")
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -168,7 +175,7 @@ func npxCommand(goos string) []string {
 func (s *agentSetup) setUp(action string, names []string) error {
 	for _, name := range names {
 		if !slices.ContainsFunc(agentClients, func(c agentClient) bool { return c.key == name }) {
-			return fmt.Errorf("unknown agent %q. Known are claude, codex and cursor, and flags come before them", name)
+			return fmt.Errorf("unknown agent %q. Known are claude, codex, cursor and vscode, and flags come before them", name)
 		}
 	}
 	var failed []error
@@ -196,9 +203,9 @@ func (s *agentSetup) setUp(action string, names []string) error {
 		}
 	}
 	if tried == 0 {
-		fmt.Fprintln(s.out, "Found none of Claude Code, Codex and Cursor on this machine.")
+		fmt.Fprintln(s.out, "Found none of Claude Code, Codex, Cursor and VS Code with GitHub Copilot on this machine.")
 		if action == "install" {
-			fmt.Fprintf(s.out, "Most other agents read an entry like this:\n\n%s\n", s.manualEntry())
+			fmt.Fprintf(s.out, "Most other agents read an entry like this:\n\n%s\n", manualEntry(s.entry()))
 		}
 	}
 	if added {
@@ -208,9 +215,9 @@ func (s *agentSetup) setUp(action string, names []string) error {
 }
 
 // manualEntry is what somebody can paste into the settings of an agent.
-func (s *agentSetup) manualEntry() string {
-	entry, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{mcpName: s.entry()}}, "", "  ")
-	return string(entry)
+func manualEntry(entry any) string {
+	text, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{mcpName: entry}}, "", "  ")
+	return string(text)
 }
 
 type mcpEntry struct {
@@ -250,7 +257,7 @@ func (s *agentSetup) call(program string, args ...string) (string, error) {
 	// These mean something to cmd.exe, some of them even in quotes. It would pass
 	// on another path, or run a part of it.
 	if isScript(path) && strings.ContainsAny(strings.Join(args, ""), "&|<>^%\"") {
-		return "", fmt.Errorf("Windows cannot pass the path %s on to it, because of a special character. Move sentreq to another folder, or add this entry by hand:\n%s", s.command[0], s.manualEntry())
+		return "", fmt.Errorf("Windows cannot pass the path %s on to it, because of a special character. Move sentreq to another folder, or add this entry by hand:\n%s", s.command[0], manualEntry(s.entry()))
 	}
 	if s.dryRun {
 		line := program
@@ -378,17 +385,47 @@ func (s *agentSetup) installCursor() error {
 	if !s.hasCursor() {
 		return fmt.Errorf("there is no folder %s. Start Cursor once first", filepath.Dir(s.cursorConfig()))
 	}
-	return s.editCursor(func(servers jsonObject) (jsonObject, error) {
+	return s.addTo(s.cursorConfig(), s.entry())
+}
+
+func (s *agentSetup) uninstallCursor() error { return s.removeFrom(s.cursorConfig()) }
+
+// VS Code and Copilot CLI read the same file. VS Code also has an mcp.json of its
+// own, but only for an old kind of chat that it is about to drop.
+
+func (s *agentSetup) copilotConfig() string { return filepath.Join(s.copilotHome, "mcp-config.json") }
+
+func (s *agentSetup) hasCopilot() bool {
+	info, err := os.Stat(s.copilotHome)
+	return err == nil && info.IsDir()
+}
+
+func (s *agentSetup) installCopilot() error {
+	if !s.hasCopilot() {
+		return fmt.Errorf("there is no folder %s. Start a chat with GitHub Copilot in VS Code once first", s.copilotHome)
+	}
+	return s.addTo(s.copilotConfig(), struct {
+		Type string `json:"type"`
+		mcpEntry
+		Tools []string `json:"tools"`
+	}{"stdio", s.entry(), []string{"*"}})
+}
+
+func (s *agentSetup) uninstallCopilot() error { return s.removeFrom(s.copilotConfig()) }
+
+// addTo adds our entry to a file with a list of servers.
+func (s *agentSetup) addTo(path string, entry any) error {
+	return s.editServers(path, entry, func(servers jsonObject) (jsonObject, error) {
 		if servers.index(mcpName) >= 0 {
 			return nil, errExists
 		}
-		entry, err := json.Marshal(s.entry())
-		return append(servers, jsonMember{name: mcpName, value: entry}), err
+		text, err := json.Marshal(entry)
+		return append(servers, jsonMember{name: mcpName, value: text}), err
 	})
 }
 
-func (s *agentSetup) uninstallCursor() error {
-	return s.editCursor(func(servers jsonObject) (jsonObject, error) {
+func (s *agentSetup) removeFrom(path string) error {
+	return s.editServers(path, s.entry(), func(servers jsonObject) (jsonObject, error) {
 		i := servers.index(mcpName)
 		if i < 0 {
 			return nil, errMissing
@@ -397,13 +434,12 @@ func (s *agentSetup) uninstallCursor() error {
 	})
 }
 
-// editCursor changes the list of servers, and keeps everything else in the file.
-func (s *agentSetup) editCursor(change func(jsonObject) (jsonObject, error)) error {
-	path := s.cursorConfig()
+// editServers changes the list of servers, and keeps everything else in the file.
+func (s *agentSetup) editServers(path string, entry any, change func(jsonObject) (jsonObject, error)) error {
 	return editFile(path, func(config []byte) ([]byte, error) {
 		// Comments, for one, would get lost, so such a file is not for us to write.
 		unreadable := func(err error) error {
-			return fmt.Errorf("cannot read %s as JSON (%w), so it was not changed. The entry for it is:\n%s", path, err, s.manualEntry())
+			return fmt.Errorf("cannot read %s as JSON (%w), so it was not changed. The entry for it is:\n%s", path, err, manualEntry(entry))
 		}
 		if len(bytes.TrimSpace(config)) == 0 {
 			config = []byte("{}")

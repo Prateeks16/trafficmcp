@@ -9,6 +9,8 @@ func TestWords(t *testing.T) {
 		want string
 	}{
 		{"simple", Request{Method: "GET", URL: "http://a.example/"}, "curl http://a.example/"},
+		{"dots", Request{Method: "GET", URL: "http://a.example/a/../b?c=/./"}, "curl 'http://a.example/a/../b?c=/./' \\\n  --path-as-is"},
+		{"dots in the query", Request{Method: "GET", URL: "http://a.example/a..b/.c?c=/../"}, "curl 'http://a.example/a..b/.c?c=/../'"},
 		{"HEAD", Request{Method: "HEAD", URL: "http://a.example/"}, "curl http://a.example/ \\\n  --head"},
 		{
 			"headers",

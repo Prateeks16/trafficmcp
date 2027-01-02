@@ -21,7 +21,7 @@ func newFakeSetup(t *testing.T, programs ...string) (s *agentSetup, out *bytes.B
 	out, calls, answer = &bytes.Buffer{}, &[]string{}, map[string]string{}
 	home := t.TempDir()
 	s = &agentSetup{
-		command: []string{"/opt/my tools/sentreq"}, home: home, codexHome: home, out: out,
+		command: []string{"/opt/my tools/sentreq"}, home: home, codexHome: home, copilotHome: filepath.Join(home, ".copilot"), out: out,
 		lookPath: func(name string) (string, error) {
 			if slices.Contains(programs, name) {
 				return name, nil
@@ -162,6 +162,39 @@ func TestInstallCursor(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), `"command"`) || read(t, path) != broken {
 			t.Errorf("%q: %v, want the entry to add by hand, and the file as it was", broken, err)
 		}
+	}
+}
+
+func TestInstallCopilot(t *testing.T) {
+	s, out, _, _ := newFakeSetup(t)
+	path := filepath.Join(s.home, ".copilot", "mcp-config.json")
+	if err := s.setUp("install", []string{"vscode"}); err == nil {
+		t.Error("no error without the folder of Copilot")
+	}
+	os.Mkdir(filepath.Dir(path), 0o755)
+	if err := s.setUp("install", nil); err != nil || !strings.Contains(out.String(), "VS Code (GitHub Copilot): added.") {
+		t.Fatalf("%v, %q", err, out)
+	}
+	want := `{
+  "mcpServers": {
+    "sentreq": {
+      "type": "stdio",
+      "command": "/opt/my tools/sentreq",
+      "args": [
+        "mcp"
+      ],
+      "tools": [
+        "*"
+      ]
+    }
+  }
+}
+`
+	if got := read(t, path); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if err := s.setUp("uninstall", []string{"vscode"}); err != nil || strings.Contains(read(t, path), "sentreq") {
+		t.Errorf("after uninstall (%v):\n%s", err, read(t, path))
 	}
 }
 

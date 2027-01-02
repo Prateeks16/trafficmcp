@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -116,8 +117,17 @@ func TestNoSecretInAnyAnswer(t *testing.T) {
 			t.Errorf("export_har left the secret in %s", place)
 		}
 	}
+	// It knows no field, so the answers name all of them.
+	anything := "{content: {'*/*': {schema: {additionalProperties: false}}}}"
+	operation := "{parameters: [{name: a, in: path, schema: {enum: [x]}}], requestBody: " + anything + ", responses: {default: " + anything + "}}"
+	description := filepath.Join(t.TempDir(), "api.yaml")
+	os.WriteFile(description, fmt.Appendf(nil, "openapi: 3.0.0\npaths:\n  /{a}: &p {get: %s, post: %[1]s}\n  /{b}/{a}: *p\n  /{c}/{b}/{a}: *p\n", operation), 0o600)
 	for id := uint64(1); id <= st.LastID(); id++ {
 		check("get_request", args{"id": id})
+		check("check_request", args{"id": id, "file": description})
+		for _, language := range []string{"python", "javascript", "go"} {
+			check("export_curl", args{"id": id, "language": language})
+		}
 		check("get_request", args{"id": id, "compare_with": id%st.LastID() + 1})
 		check("export_curl", args{"id": id})
 		check("wait_for_request", args{"since": id - 1})

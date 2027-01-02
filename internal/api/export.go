@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Prateeks16/sentreq/internal/codegen"
 	"github.com/Prateeks16/sentreq/internal/curl"
 	"github.com/Prateeks16/sentreq/internal/shell"
 	"github.com/Prateeks16/sentreq/internal/store"
@@ -49,6 +50,46 @@ func (u *ui) serveRawBody(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	io.Copy(w, body)
 }
+
+// serveCode returns a program that repeats the request, with all its secrets.
+func (u *ui) serveCode(w http.ResponseWriter, r *http.Request) {
+	s, ok := findSession(w, r, u.store)
+	if !ok {
+		return
+	}
+	if s.Method == http.MethodConnect {
+		http.Error(w, errNothingSent.Error(), http.StatusConflict)
+		return
+	}
+	request := codegen.Request{Method: s.Method, URL: s.URL}
+	for _, h := range sortedHeaders(s.RequestHeader) {
+		request.Headers = append(request.Headers, h.Name+": "+h.Value)
+	}
+	if s.RequestSize > 0 {
+		encodings := s.BodyHeaders(true).Values("Content-Encoding")
+		data, err := s.ReadBody(true, maxInlineBody+1)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		if len(encodings) == 0 && fitsInCommand(data) && (s.RequestDecoded || int64(len(data)) >= s.RequestSize) {
+			request.Body = string(data)
+		} else {
+			request.Encodings = encodings
+			request.BodyFile = fileName(s.ID, "request", s.BodyHeaders(true))
+			request.BodyFrom = fmt.Sprintf("http://%s/api/sessions/%d/body/request?raw=1", r.Host, s.ID)
+		}
+	}
+	code, err := codegen.Write(r.PathValue("language"), request)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	fmt.Fprint(w, code)
+}
+
+var errNothingSent = errors.New("the connection failed before the request was sent, so there is nothing to repeat")
 
 var simpleWord = regexp.MustCompile(`^[a-z0-9]{1,8}$`)
 
@@ -89,7 +130,7 @@ const maxInlineBody = 20_000
 // A body that does not fit into a command comes from this API, through a pipe.
 func curlCommand(s store.Session, apiURL string) (string, error) {
 	if s.Method == http.MethodConnect {
-		return "", errors.New("the connection failed before the request was sent, so there is nothing to repeat")
+		return "", errNothingSent
 	}
 	request := curl.Request{Method: s.Method, URL: s.URL, HasBody: s.RequestSize > 0}
 	for _, h := range sortedHeaders(s.RequestHeader) {

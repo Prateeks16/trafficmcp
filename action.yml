@@ -15,7 +15,7 @@ inputs:
     description: Set it to true to record requests to localhost too.
     default: 'false'
   version:
-    description: The version of sentreq, such as 0.2.0, or latest. Without it, the version is that of the action, as in @v0.2.0.
+    description: The version of sentreq, such as 0.3.0, or latest. Without it, the version is that of the action, as in @v0.3.0.
     default: ''
 outputs:
   har:

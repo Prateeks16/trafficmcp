@@ -26,6 +26,7 @@ import (
 	"github.com/Prateeks16/sentreq/internal/mcp"
 	"github.com/Prateeks16/sentreq/internal/modelapi"
 	"github.com/Prateeks16/sentreq/internal/network"
+	"github.com/Prateeks16/sentreq/internal/openapi"
 	"github.com/Prateeks16/sentreq/internal/osint"
 	"github.com/Prateeks16/sentreq/internal/redact"
 	"github.com/Prateeks16/sentreq/internal/rules"
@@ -50,6 +51,8 @@ type settings struct {
 	prices             string
 	network            string
 	networkHosts       string
+	openapi            string
+	openapiHosts       string
 }
 
 func (s *settings) register(flags *flag.FlagSet) {
@@ -57,6 +60,8 @@ func (s *settings) register(flags *flag.FlagSet) {
 	flags.StringVar(&s.api, "api", defaultAPI, "`address` of the web UI, the API and the MCP server, on this machine only")
 	flags.BoolVar(&s.systemProxy, "system-proxy", false, "make browsers and other programs of this user use the proxy, until sentreq ends")
 	flags.BoolVar(&s.allowChanges, "allow-changes", false, "give agents tools that change traffic: mock and change responses, and send captured requests again")
+	flags.StringVar(&s.openapi, "openapi", "", "compare requests with the OpenAPI description in this `file`, and show what breaks it")
+	flags.StringVar(&s.openapiHosts, "openapi-hosts", "", "comma-separated hosts or *.domain patterns that -openapi is for, besides the servers in the file and this machine")
 	s.registerCapture(flags)
 	s.registerPrices(flags)
 	s.registerOutput(flags)
@@ -136,6 +141,25 @@ func (s settings) modelPrices() (*modelapi.Prices, error) {
 		return nil, fmt.Errorf("-prices: %w", err)
 	}
 	return prices, nil
+}
+
+// description returns the OpenAPI file of the user, or nil without one.
+func (s settings) description() (*openapi.Description, error) {
+	if s.openapi == "" {
+		if s.openapiHosts != "" {
+			return nil, errors.New("-openapi-hosts needs -openapi")
+		}
+		return nil, nil
+	}
+	path, err := filepath.Abs(s.openapi)
+	if err != nil {
+		return nil, fmt.Errorf("-openapi: %w", err)
+	}
+	described := &openapi.Description{Files: new(openapi.Files), Path: path, Hosts: openapi.Hosts{Patterns: strings.Split(s.openapiHosts, ",")}}
+	if _, err := described.Files.Open(path); err != nil {
+		return nil, fmt.Errorf("-openapi: %w", err)
+	}
+	return described, nil
 }
 
 func readCap(text string, fallback int64) (int64, error) {
@@ -277,12 +301,18 @@ type app struct {
 	apiListener net.Listener
 	mcp         *sdk.Server
 
-	agentsMayWrite bool // see -allow-changes
+	description    *openapi.Description // or nil
+	agentsMayWrite bool                 // see -allow-changes
 }
 
 // newApp prepares the proxy and servers. It owns apiListener even if setup fails.
 func newApp(s settings, apiListener net.Listener) (*app, error) {
 	prices, err := s.modelPrices()
+	if err != nil {
+		apiListener.Close()
+		return nil, err
+	}
+	described, err := s.description()
 	if err != nil {
 		apiListener.Close()
 		return nil, err
@@ -304,6 +334,8 @@ func newApp(s settings, apiListener net.Listener) (*app, error) {
 		ProxyURL: "http://" + proxy.proxyListener.Addr().String(),
 		CertPath: proxy.ca.CertPath(),
 
+		Description: described,
+
 		AllowChanges: s.allowChanges,
 		Rules:        proxy.rules,
 		Replay:       proxy.proxy.Replay,
@@ -313,10 +345,11 @@ func newApp(s settings, apiListener net.Listener) (*app, error) {
 		api: api.NewServer(api.Options{
 			Store: proxy.sessions, MCP: mcp.NewHTTPHandler(mcpServer), Mask: mask,
 			Rules: proxy.rules, Send: proxy.proxy.Replay, Breakpoints: proxy.breakpoints, AgentsMayWrite: s.allowChanges, Models: models,
-			Network: proxy.network,
+			Network: proxy.network, Description: described,
 		}),
 		apiListener:    apiListener,
 		mcp:            mcpServer,
+		description:    described,
 		agentsMayWrite: s.allowChanges,
 	}, nil
 }
@@ -337,6 +370,9 @@ func (a *app) printAddresses(out io.Writer) {
 	fmt.Fprintf(out, "API:            http://%s/api/changes\n", a.apiListener.Addr())
 	fmt.Fprintf(out, "MCP server:     http://%s/mcp\n", a.apiListener.Addr())
 	fmt.Fprintf(out, "CA certificate: %s\n", a.ca.CertPath())
+	if a.description != nil {
+		fmt.Fprintf(out, "API description: %s\n", a.description.Path)
+	}
 	if active, _, _ := a.rules.Changes(); active > 0 {
 		fmt.Fprintf(out, "Rules:          %d on, see the web UI\n", active)
 	}

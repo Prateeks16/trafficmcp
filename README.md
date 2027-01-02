@@ -34,6 +34,7 @@ This is a part of the real answer. You see the same in the web UI:
 - [Calls to language models](GUIDE.md#model-calls) as a conversation, with tokens, time to the first token and estimated cost
 - An overview of failures, slow hosts and traffic over time
 - Two requests side by side, with only their differences
+- What in a request [breaks the OpenAPI description](GUIDE.md#api-descriptions) of the API
 
 **Change**
 
@@ -44,10 +45,11 @@ This is a part of the real answer. You see the same in the web UI:
 
 **Work with agents and scripts**
 
-- [MCP tools](GUIDE.md#tools) to list, search, read, compare and wait for requests
+- [MCP tools](GUIDE.md#tools) to list, search, read, compare, check and wait for requests
 - [Secrets](GUIDE.md#secrets) masked for agents and in exported files
 - Agents can change traffic only if you [allow it](GUIDE.md#let-agents-change-traffic)
 - [`sentreq record`](GUIDE.md#one-command-sentreq-record) saves the requests of one command, also [in GitHub Actions](GUIDE.md#in-github-actions)
+- Copy a request as curl, Python, JavaScript or Go
 - [HAR and SAZ files](GUIDE.md#har-and-saz-files), to share captures with browsers and Fiddler
 
 It runs on Windows, macOS and Linux. Support for Android phones is experimental. It is still new, so read the [known limits](GUIDE.md#known-limits), and please [report](https://github.com/Prateeks16/sentreq/issues) what does not work.
@@ -85,7 +87,7 @@ sentreq example
 
 A small program sends two orders to a made-up shop on your machine. One works, and the other fails with nothing but "invalid order". The command tells you how to find the cause in the web UI, or what to ask your agent.
 
-To connect Claude Code, Codex and Cursor, as far as you have them, run this once and restart them:
+To connect Claude Code, Codex, Cursor and VS Code, as far as you have them, run this once and restart them:
 
 ```sh
 sentreq mcp install
